@@ -129,11 +129,7 @@ private fun CourseContent(
     onOpenAssignment: (KulonAssignment) -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
-    var collapsed by remember { mutableStateOf<Map<Long, Boolean>?>(null) }
-    if (collapsed == null) {
-        collapsed = defaultCollapsed(content.sections)
-    }
-    val collapse = collapsed ?: emptyMap()
+    var collapse by remember { mutableStateOf(defaultCollapsed(content.sections)) }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -153,7 +149,7 @@ private fun CourseContent(
             SectionCard(
                 section = section,
                 isCollapsed = collapse[section.id] ?: true,
-                onToggle = { collapsed = collapse + (section.id to !(collapse[section.id] ?: true)) },
+                onToggle = { collapse = collapse + (section.id to !(collapse[section.id] ?: true)) },
                 onOpenItem = { item ->
                     if (isAssignmentOpenable(item)) {
                         onOpenAssignment(assignmentFromItem(item, content.courseId, ""))

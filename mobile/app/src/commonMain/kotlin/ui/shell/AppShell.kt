@@ -233,7 +233,8 @@ fun AppShell(
             composable("nilai/{nilaiId}") {
                 val nilai = selectedNilai
                 if (nilai?.detailId == null) {
-                    navController.popBackStack()
+                    // Navigation is a side effect: never run it during composition.
+                    LaunchedEffect(Unit) { navController.popBackStack() }
                 } else {
                     NilaiDetailScreen(
                         repo = repo,
@@ -273,7 +274,7 @@ fun AppShell(
             composable("courses/{courseId}") {
                 val course = selectedCourse
                 if (course == null) {
-                    navController.popBackStack()
+                    LaunchedEffect(Unit) { navController.popBackStack() }
                 } else {
                     CourseDetailScreen(
                         repo = repo,

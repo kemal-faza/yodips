@@ -48,6 +48,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
+// Compiled once: these run per row during composition.
+private val WHITESPACE_REGEX = Regex("\\s+")
+
 private data class PInfo(
     val label: String,
     val value: String,
@@ -223,7 +226,7 @@ private fun ProfileContent(p: SiapProfile) {
 private fun Avatar(p: SiapProfile) {
     val initials =
         p.nama
-            .split(Regex("\\s+"))
+            .split(WHITESPACE_REGEX)
             .filter { it.isNotBlank() }
             .take(2)
             .joinToString("") { it.first().uppercase() }

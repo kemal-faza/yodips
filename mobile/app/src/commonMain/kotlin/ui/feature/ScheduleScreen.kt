@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.datetime.LocalDate
 
+// Compiled once: these run per row during composition.
+private val WAKTU_RANGE_REGEX = Regex("""(\d{1,2}:\d{2}):\d{2}\s*s/d\s*(\d{1,2}:\d{2}):\d{2}""")
+
 /** `2026-08` → "Agustus 2026". */
 internal fun monthTitle(year: Int, month: Int): String = "${MONTH_NAMES_ID[month - 1]} $year"
 
@@ -147,14 +150,12 @@ fun ScheduleScreen(repo: SsoRepository) {
             staleService = UpstreamSessionService.SIAP,
             loading = { ScheduleSkeleton() },
         ) { jadwal ->
-            val byTanggal = eventsByTanggal(jadwal)
+            val byTanggal = remember(jadwal) { eventsByTanggal(jadwal) }
             // Kalender dibuka di bulan HARI INI; default pilihan = HARI INI selalu
             // (walau tanpa pertemuan — daftar kartu menampilkan pesan kosong).
             val today = todayLocalDate()
             var yearMonth by remember { mutableIntStateOf(calendarStart(byTanggal, today)) }
-            var selected by remember { mutableStateOf<String?>(null) }
-            var defaultSelected by remember { mutableStateOf(defaultSelectedDate(byTanggal, today)) }
-            if (selected == null) selected = defaultSelected
+            var selected by remember { mutableStateOf<String?>(defaultSelectedDate(byTanggal, today)) }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     KomoCalendarCard(
@@ -171,8 +172,8 @@ fun ScheduleScreen(repo: SsoRepository) {
                     item { Text("Tidak ada jadwal di tanggal ini.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 } else {
                     // Kartu per tanggal: TANPA info kehadiran (user request).
-                    list.forEach { e ->
-                        item(scheduleRowKey("", 0, e)) {
+                    list.forEachIndexed { index, e ->
+                        item(key = scheduleRowKey(selected.orEmpty(), index, e), contentType = "schedule-card") {
                             ScheduleCard(
                                 j = e,
                                 lecturer = lecturerByKode[e.kode.orEmpty()],
@@ -529,7 +530,7 @@ internal fun ScheduleCard(
  */
 internal fun formatWaktu(raw: String): String {
     if (raw.isBlank()) return raw
-    val m = Regex("""(\d{1,2}:\d{2}):\d{2}\s*s/d\s*(\d{1,2}:\d{2}):\d{2}""").find(raw)
+    val m = WAKTU_RANGE_REGEX.find(raw)
     if (m != null) return "${m.groupValues[1]} — ${m.groupValues[2]}"
     return raw
 }

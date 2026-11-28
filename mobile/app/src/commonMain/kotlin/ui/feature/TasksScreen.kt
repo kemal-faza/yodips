@@ -138,10 +138,12 @@ fun TasksScreen(
                     }
                 }
                 val visible =
-                    tasks
-                        .filter { filter == null || taskBucket(it, ctx.activeCourseIds) == filter }
-                        .filter { filterTasksByQuery(it, searchQuery) }
-                        .let { sortTasksByFilter(it, filter) }
+                    remember(tasks, filter, searchQuery, ctx) {
+                        tasks
+                            .filter { filter == null || taskBucket(it, ctx.activeCourseIds) == filter }
+                            .filter { filterTasksByQuery(it, searchQuery) }
+                            .let { sortTasksByFilter(it, filter) }
+                    }
                 if (visible.isEmpty()) {
                     EmptyTasks(filter, searchQuery)
                 } else {
@@ -151,7 +153,7 @@ fun TasksScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(page, key = { it.id }) { t ->
+                        items(page, key = { it.id }, contentType = { "task" }) { t ->
                             val bucket = taskBucket(t, ctx.activeCourseIds)
                             TaskCard(
                                 t = t,

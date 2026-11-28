@@ -13,6 +13,12 @@ import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 
+// Compiled once: these run per row during composition.
+private val SEMESTER_REGEX = Regex("""(20\d{2}/\d{4})\s+(Ganjil|Genap|Pendek)""", RegexOption.IGNORE_CASE)
+private val DASH_SPLIT_REGEX = Regex("""\s*-\s*""")
+private val YEAR_REGEX = Regex("""\b(20\d{2})\b""")
+private val WHITESPACE_REGEX = Regex("""\s+""")
+
 /** Courses in the current semester — Moodle timeline classification is the source of truth. */
 internal fun activeCourses(courses: List<KulonCourse>): List<KulonCourse> =
     courses.filter { it.timelineStatus == "inprogress" }
@@ -48,7 +54,7 @@ private const val NO_SEMESTER_LABEL = "Tanpa semester"
 /** Mirror web `semesterSortKey` — newer year higher; Ganjil < Genap < Pendek within a year. */
 internal fun semesterSortKey(semester: String?): Int {
     if (semester == null) return -1
-    val m = Regex("""(20\d{2}/\d{4})\s+(Ganjil|Genap|Pendek)""", RegexOption.IGNORE_CASE).find(semester)
+    val m = SEMESTER_REGEX.find(semester)
         ?: return -1
     val yearEnd = m.groupValues[1].substring(5, 9).toIntOrNull() ?: return -1
     val termOrder = mapOf("Ganjil" to 0, "Genap" to 1, "Pendek" to 2)
@@ -100,13 +106,13 @@ private val MONTH_NAMES: Map<String, Int> = mapOf(
  */
 internal fun isCurrentWeekSection(dateRange: String?, now: Long = nowMs()): Boolean {
     if (dateRange.isNullOrBlank()) return false
-    val parts = dateRange.trim().split(Regex("""\s*-\s*"""))
+    val parts = dateRange.trim().split(DASH_SPLIT_REGEX)
     if (parts.size < 2) return false
     val zone = TimeZone.currentSystemDefault()
     val nowYear = Instant.fromEpochMilliseconds(now).toLocalDateTime(zone).year
-    val year = Regex("""\b(20\d{2})\b""").find(dateRange)?.groupValues?.get(1)?.toIntOrNull() ?: nowYear
+    val year = YEAR_REGEX.find(dateRange)?.groupValues?.get(1)?.toIntOrNull() ?: nowYear
     fun tokens(s: String): Triple<Int, Int, Int>? {
-        val t = s.trim().split(Regex("""\s+"""))
+        val t = s.trim().split(WHITESPACE_REGEX)
         if (t.size < 2) return null
         val day = t[0].toIntOrNull() ?: return null
         val month = MONTH_NAMES[t[1].lowercase()] ?: return null

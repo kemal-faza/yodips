@@ -63,11 +63,11 @@ private fun CoursesContent(
     courses: List<KulonCourse>,
     onOpenCourse: (KulonCourse) -> Unit,
 ) {
-    val active = activeCourses(courses)
-    val past = pastCourses(courses)
-    val semSub = actualSemester(active)
-    val progress = activeProgressPercent(active)
-    val pastGroups = groupCoursesBySemester(past)
+    val active = remember(courses) { activeCourses(courses) }
+    val past = remember(courses) { pastCourses(courses) }
+    val semSub = remember(active) { actualSemester(active) }
+    val progress = remember(active) { activeProgressPercent(active) }
+    val pastGroups = remember(past) { groupCoursesBySemester(past) }
     var pastExpanded by remember { mutableStateOf(false) }
 
     LazyColumn(

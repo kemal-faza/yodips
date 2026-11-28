@@ -71,11 +71,13 @@ internal fun AcademicCharts(repo: SsoRepository, refreshTick: Int) {
         state = repo.state(CacheKeys.KHS),
         staleService = UpstreamSessionService.SIAP,
     ) { khs ->
+        val ipValues = remember(khs) { ipTrend(khs).map { it.second.toFloat() } }
+        val sksValues = remember(khs) { sksCumulative(khs).map { it.second.toFloat() } }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             LineChartCard(
                 title = "Tren Indeks Prestasi (IP)",
                 subtitle = "Riwayat IP per semester",
-                values = ipTrend(khs).map { it.second.toFloat() },
+                values = ipValues,
                 yMax = 4f,
                 fill = false,
             )
@@ -83,7 +85,7 @@ internal fun AcademicCharts(repo: SsoRepository, refreshTick: Int) {
             LineChartCard(
                 title = "Akumulasi SKS",
                 subtitle = "Pertumbuhan SKS menuju kelulusan",
-                values = sksCumulative(khs).map { it.second.toFloat() },
+                values = sksValues,
                 yMax = 160f,
                 target = 144f,
                 targetLabel = "Target 144 SKS",
@@ -261,7 +263,7 @@ private fun AreaLineChart(
 
 @Composable
 private fun GradeChartCard(khs: SiapKhs) {
-    val rows = gradeRows(khs)
+    val rows = remember(khs) { gradeRows(khs) }
     ChartCard("Distribusi Nilai Huruf", "Perolehan grade per semester") {
         if (rows.isEmpty()) {
             EmptyInline()

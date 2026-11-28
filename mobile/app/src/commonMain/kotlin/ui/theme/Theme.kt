@@ -9,6 +9,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -170,6 +171,12 @@ private fun geistFontFamily(): FontFamily =
 @Composable
 private fun appTypography(): Typography {
     val geist = geistFontFamily()
+    // Rebuilt only when the font family changes, not on every theme recomposition
+    // (a new Typography instance invalidates every text reader).
+    return remember(geist) { geistTypography(geist) }
+}
+
+private fun geistTypography(geist: FontFamily): Typography {
     fun rewrite(ts: TextStyle) = ts.copy(fontFamily = geist)
     return Typography().run {
         Typography(

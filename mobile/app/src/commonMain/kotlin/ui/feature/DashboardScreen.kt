@@ -55,6 +55,11 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import ac.undip.sso.nowMs
 
+// Compiled once: these run per row during composition.
+private val CLOCK_REGEX = Regex("""^(\d{1,2}):(\d{2})$""")
+private val WAKTU_REGEX =
+    Regex("""(\d{1,2}):(\d{2})(?::\d{2})?\s*s/d\s*(\d{1,2}):(\d{2})(?::\d{2})?""", RegexOption.IGNORE_CASE)
+
 internal const val DashboardContentBottomPadding = 32
 
 @Composable
@@ -245,7 +250,7 @@ private fun MenuRow(items: List<MenuSpec>) {
  * Minutes-from-midnight of an `HH:mm` token, else null for unparseable input.
  */
 internal fun parseClockMinute(s: String): Int? {
-    val ms = Regex("""^(\d{1,2}):(\d{2})$""").find(s.trim())
+    val ms = CLOCK_REGEX.find(s.trim())
         ?: return null
     val h = ms.groupValues[1].toIntOrNull() ?: return null
     val m = ms.groupValues[2].toIntOrNull() ?: return null
@@ -260,7 +265,7 @@ internal fun parseClockMinute(s: String): Int? {
 internal fun parseWaktu(raw: String): Pair<Int, Int>? {
     if (raw.isBlank()) return null
     val m =
-        Regex("""(\d{1,2}):(\d{2})(?::\d{2})?\s*s/d\s*(\d{1,2}):(\d{2})(?::\d{2})?""", RegexOption.IGNORE_CASE).find(raw)
+        WAKTU_REGEX.find(raw)
             ?: return null
     val start = parseClockMinute("${m.groupValues[1]}:${m.groupValues[2]}") ?: return null
     val end = parseClockMinute("${m.groupValues[3]}:${m.groupValues[4]}") ?: return null

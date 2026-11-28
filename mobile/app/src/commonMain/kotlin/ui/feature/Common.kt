@@ -42,6 +42,11 @@ import kotlinx.datetime.TimeZone
 import kotlin.time.ExperimentalTime
 
 import kotlinx.datetime.toLocalDateTime
+
+// Compiled once: these run per row during composition.
+private val PARENTHETICAL_REGEX = Regex("""\s*\([^)]*\)""")
+private val ISO_DATE_PREFIX_REGEX = Regex("""^(\d{4})-(\d{2})-(\d{2})""")
+
 /** Weekday order used to sort schedule rows Senin-first (0) to Minggu (6). */
 internal val dayOrder = listOf("senin", "selasa", "rabu", "kamis", "jumat", "sabtu", "minggu")
 
@@ -69,7 +74,7 @@ internal fun epochToDate(epochSec: Long): String {
 }
 
 /** Buang keterangan dalam tanda kurung (mis. `"(GABUNGAN)"`, `"(S1-TEKNIK INFORMATIKA)"`). */
-private fun stripParenthetical(raw: String): String = raw.replace(Regex("""\s*\([^)]*\)"""), "").trim()
+private fun stripParenthetical(raw: String): String = raw.replace(PARENTHETICAL_REGEX, "").trim()
 
 /**
  * Nama ruang siap tampil: buang keterangan dalam tanda kurung yang dikirim SIAP
@@ -105,7 +110,7 @@ internal val MONTH_SHORT_ID =
  * dikembalikan apa adanya, jadi format SIAP lain tidak pernah hilang.
  */
 internal fun formatIsoDateId(raw: String): String {
-    val m = Regex("""^(\d{4})-(\d{2})-(\d{2})""").find(raw.trim()) ?: return raw
+    val m = ISO_DATE_PREFIX_REGEX.find(raw.trim()) ?: return raw
     val year = m.groupValues[1]
     val month = m.groupValues[2].toIntOrNull() ?: return raw
     val day = m.groupValues[3].toIntOrNull() ?: return raw

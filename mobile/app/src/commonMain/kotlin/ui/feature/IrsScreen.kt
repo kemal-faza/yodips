@@ -44,6 +44,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
+// Compiled once: these run per row during composition.
+private val SEMESTER_BERJALAN_REGEX = Regex("""(\d{4})/\d{4}\s+(\w+)""")
+
 /**
  * Ordinal semester from the profile's starting year + current term label.
  * "2024" + "2026/2027 Ganjil" => (2026-2024)*2 + 1 = semester 5.
@@ -53,7 +56,7 @@ internal fun semesterOrdinal(
     semesterBerjalan: String?,
 ): Int? {
     if (angkatan.isBlank() || semesterBerjalan.isNullOrBlank()) return null
-    val m = Regex("""(\d{4})/\d{4}\s+(\w+)""").find(semesterBerjalan.trim()) ?: return null
+    val m = SEMESTER_BERJALAN_REGEX.find(semesterBerjalan.trim()) ?: return null
     val tahunMulai = m.groupValues[1].toIntOrNull() ?: return null
     val ak = angkatan.toIntOrNull() ?: return null
     if (tahunMulai < ak) return null
@@ -219,7 +222,7 @@ fun IrsScreen(
                     if (joinsStale) {
                         StaleSessionState(UpstreamSessionService.SIAP)
                     }
-                    val mks = dedupeIrsMk(irs.mataKuliah)
+                    val mks = remember(irs) { dedupeIrsMk(irs.mataKuliah) }
                     AppCard(Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("${mks.size} mata kuliah", style = MaterialTheme.typography.bodyMedium)
