@@ -1,8 +1,10 @@
 package ac.undip.sso.core.data
 
 import ac.undip.sso.core.network.ApiResult
+import ac.undip.sso.ioDispatcher
 import ac.undip.sso.nowMs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -35,6 +37,8 @@ class CacheCoordinator(
     private val persistent: PersistentCache,
     private val diskMaxAgeMs: Long = DEFAULT_DISK_MAX_AGE_MS,
     private val scope: CoroutineScope,
+    /** Disk read, decrypt and JSON (de)serialization run here, off the caller's dispatcher. */
+    private val workDispatcher: CoroutineDispatcher = ioDispatcher,
 ) {
     private data class RefreshKey(val key: String, val generation: Long)
 
@@ -129,16 +133,21 @@ class CacheCoordinator(
         serializer: KSerializer<T>,
         requestGeneration: Long,
     ): ApiResult<T>? {
-        val entry =
-            try {
-                persistent.load(key)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                return null
+        // Disk read, Keystore decrypt and JSON decode all stay off the caller's
+        // (usually Main) dispatcher.
+        val value =
+            withContext(workDispatcher) {
+                val entry =
+                    try {
+                        persistent.load(key)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        null
+                    } ?: return@withContext null
+                if (nowMs() - entry.fetchedAt > diskMaxAgeMs) return@withContext null
+                runCatching { json.decodeFromString(serializer, entry.json) }.getOrNull()
             } ?: return null
-        if (nowMs() - entry.fetchedAt > diskMaxAgeMs) return null
-        val value = runCatching { json.decodeFromString(serializer, entry.json) }.getOrNull() ?: return null
         val result = ApiResult.Success(value)
         var restored = false
         lifecycleMutex.withLock {
@@ -210,10 +219,14 @@ class CacheCoordinator(
         result: ApiResult<T>,
     ): Boolean {
         if (result !is ApiResult.Success) return false
+        // Encode outside the lock and off Main; the generation check below still
+        // decides whether anything is committed.
+        val payload = withContext(workDispatcher) {
+            runCatching { json.encodeToString(serializer, result.data) }.getOrNull()
+        }
         return lifecycleMutex.withLock {
             if (generation != requestGeneration) return@withLock false
             cache.put(key, result)
-            val payload = runCatching { json.encodeToString(serializer, result.data) }.getOrNull()
             if (payload != null) {
                 // Serialize the disk write with clear(): either it finishes before
                 // the wipe, or observes the newer generation and skips the write.

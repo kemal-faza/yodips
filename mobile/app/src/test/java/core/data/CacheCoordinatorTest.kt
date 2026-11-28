@@ -30,7 +30,14 @@ class CacheCoordinatorTest {
         cache: DataCache = InMemoryDataCache(),
         disk: FakeDisk = FakeDisk(),
         scope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined),
-    ) = CacheCoordinator(cache, disk, diskMaxAgeMs = 12 * 60 * 60 * 1000L, scope = scope)
+    ) = CacheCoordinator(
+        cache,
+        disk,
+        diskMaxAgeMs = 12 * 60 * 60 * 1000L,
+        scope = scope,
+        // Inline work keeps runTest's virtual-time ordering deterministic.
+        workDispatcher = Dispatchers.Unconfined,
+    )
 
     @Test
     fun `force bypasses the memory cache and persists the fresh result`() = runTest {

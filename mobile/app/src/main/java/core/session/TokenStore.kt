@@ -10,8 +10,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /** Process-singleton DataStore backing [TokenStore] (see MainActivity wiring). */
@@ -38,9 +40,10 @@ class TokenStore(
         val KULON_COOKIE = stringPreferencesKey("kulon_cookie")
     }
 
-    val jwt: Flow<String?> = dataStore.data.map { decryptOrNull(it[Keys.JWT]) }
-    override val siapCookie: Flow<String?> = dataStore.data.map { decryptOrNull(it[Keys.SIAP_COOKIE]) }
-    override val kulonCookie: Flow<String?> = dataStore.data.map { decryptOrNull(it[Keys.KULON_COOKIE]) }
+    // Keystore decrypt is binder IPC: keep it off the collector's (Main) thread.
+    val jwt: Flow<String?> = dataStore.data.map { decryptOrNull(it[Keys.JWT]) }.flowOn(Dispatchers.IO)
+    override val siapCookie: Flow<String?> = dataStore.data.map { decryptOrNull(it[Keys.SIAP_COOKIE]) }.flowOn(Dispatchers.IO)
+    override val kulonCookie: Flow<String?> = dataStore.data.map { decryptOrNull(it[Keys.KULON_COOKIE]) }.flowOn(Dispatchers.IO)
 
     /**
      * Encrypts and persists the token + optional cookies. A failure to encrypt

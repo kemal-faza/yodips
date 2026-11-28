@@ -31,6 +31,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class MainActivity : ComponentActivity() {
     private val navTargetFlow = MutableStateFlow<String?>(null)
 
+    // One Keystore-backed cipher shared by the token store and the data cache.
+    private val cipher by lazy { KeystoreTokenCipher(applicationContext) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -53,14 +56,14 @@ class MainActivity : ComponentActivity() {
                     val tokenStore = remember {
                         // Token data is encrypted at rest with an Android-KeyStore-backed
                         // AES key (KeystoreTokenCipher) — never stored as plaintext.
-                        TokenStore(applicationContext.tokenDataStore, KeystoreTokenCipher(applicationContext))
+                        TokenStore(applicationContext.tokenDataStore, cipher)
                     }
                     // Same KMP lint false positive as AppRoot's remembers: the
                     // constructor returns EncryptedPersistentCache, not Unit.
                     @Suppress("RememberReturnType")
                     val persistentCache: PersistentCache = remember {
                         EncryptedPersistentCache(
-                            KeystoreTokenCipher(applicationContext),
+                            cipher,
                             PrefsPersistentCache(applicationContext),
                         )
                     }

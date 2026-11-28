@@ -60,7 +60,10 @@ class KeystoreTokenCipher(
     context: Context,
     keyAlias: String = DEFAULT_KEY_ALIAS,
 ) : TokenCipher {
-    private val aes = AesGcmCipher(loadOrCreateKey(context, keyAlias))
+    // Keystore load/generation is deferred to first use, which callers run off
+    // the main thread (TokenStore flows, CacheCoordinator restore).
+    private val appContext = context.applicationContext
+    private val aes by lazy { AesGcmCipher(loadOrCreateKey(appContext, keyAlias)) }
 
     override fun encrypt(plain: String): String = aes.encrypt(plain)
     override fun decrypt(encoded: String): String? = aes.decrypt(encoded)

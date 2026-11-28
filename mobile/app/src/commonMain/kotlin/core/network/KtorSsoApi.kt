@@ -17,6 +17,8 @@ import io.ktor.http.isSuccess
 import io.ktor.http.contentType
 import io.ktor.client.request.request
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -53,24 +55,28 @@ class KtorSsoApi(
         return text
     }
 
+    /** Decode off the caller's (usually Main) dispatcher: payloads can be large. */
+    private suspend inline fun <reified T> decode(text: String): T =
+        withContext(Dispatchers.Default) { json.decodeFromString<T>(text) }
+
     override suspend fun profile(): SiapProfile {
         val resp = client.get("$root/api/siap/profile")
-        return json.decodeFromString<SiapProfile>(handle(resp))
+        return decode<SiapProfile>(handle(resp))
     }
 
     override suspend fun me(): MeResponse {
         val resp = client.get("$root/api/auth/me")
-        return json.decodeFromString<MeResponse>(handle(resp))
+        return decode<MeResponse>(handle(resp))
     }
 
     override suspend fun irs(): SiapIrs {
         val resp = client.get("$root/api/siap/irs")
-        return json.decodeFromString<SiapIrs>(handle(resp))
+        return decode<SiapIrs>(handle(resp))
     }
 
     override suspend fun khs(): SiapKhs {
         val resp = client.get("$root/api/siap/khs")
-        return json.decodeFromString<SiapKhs>(handle(resp))
+        return decode<SiapKhs>(handle(resp))
     }
 
     override suspend fun nilaiDetail(id: String): SiapNilaiDetail {
@@ -78,46 +84,46 @@ class KtorSsoApi(
         // (%23) atau Ktor memperlakukannya sbg fragment URL dan request
         // terpotong jadi /api/siap/nilai/<id_irs> (404).
         val resp = client.get("$root/api/siap/nilai/${encodeUriComponent(id)}/detail")
-        return json.decodeFromString<SiapNilaiDetail>(handle(resp))
+        return decode<SiapNilaiDetail>(handle(resp))
     }
 
     override suspend fun jadwal(): List<SiapJadwal> {
         val resp = client.get("$root/api/siap/jadwal")
-        return json.decodeFromString<List<SiapJadwal>>(handle(resp))
+        return decode<List<SiapJadwal>>(handle(resp))
     }
 
     override suspend fun assignments(): List<KulonAssignment> {
         val resp = client.get("$root/api/kulon/assignments/all")
-        return json.decodeFromString<List<KulonAssignment>>(handle(resp))
+        return decode<List<KulonAssignment>>(handle(resp))
     }
 
     override suspend fun assignmentDetail(assignmentId: Long, cmid: Long): KulonAssignmentDetail {
         val resp = client.get("$root/api/kulon/assignments/$assignmentId/detail") {
             parameter("cmid", cmid)
         }
-        return json.decodeFromString<KulonAssignmentDetail>(handle(resp))
+        return decode<KulonAssignmentDetail>(handle(resp))
     }
 
     override suspend fun courses(list: Boolean): List<KulonCourse> {
         val resp = client.get("$root/api/kulon/courses") {
             if (list) parameter("view", "list")
         }
-        return json.decodeFromString<List<KulonCourse>>(handle(resp))
+        return decode<List<KulonCourse>>(handle(resp))
     }
 
     override suspend fun courseContent(courseId: Long): KulonCourseContent {
         val resp = client.get("$root/api/kulon/courses/$courseId/content")
-        return json.decodeFromString<KulonCourseContent>(handle(resp))
+        return decode<KulonCourseContent>(handle(resp))
     }
 
     override suspend fun lecturers(): List<SiapLecturer> {
         val resp = client.get("$root/api/siap/lecturers")
-        return json.decodeFromString<List<SiapLecturer>>(handle(resp))
+        return decode<List<SiapLecturer>>(handle(resp))
     }
 
     override suspend fun absen(): List<SiapAbsen> {
         val resp = client.get("$root/api/siap/absen")
-        return json.decodeFromString<List<SiapAbsen>>(handle(resp))
+        return decode<List<SiapAbsen>>(handle(resp))
     }
 
     override suspend fun registerPushDevice(body: PushDeviceRequest): PushDeviceResponse {
@@ -125,7 +131,7 @@ class KtorSsoApi(
             setBody(json.encodeToString(body))
             contentType(ContentType.Application.Json)
         }
-        return json.decodeFromString<PushDeviceResponse>(handle(resp))
+        return decode<PushDeviceResponse>(handle(resp))
     }
 
     override suspend fun markKehadiran(body: KehadiranRequest): KehadiranResponse {
@@ -133,7 +139,7 @@ class KtorSsoApi(
             setBody(json.encodeToString(body))
             contentType(ContentType.Application.Json)
         }
-        return json.decodeFromString<KehadiranResponse>(handle(resp))
+        return decode<KehadiranResponse>(handle(resp))
     }
 
     override suspend fun unregisterPushDevice(body: PushDeviceRequest): PushDeviceResponse {
@@ -142,12 +148,12 @@ class KtorSsoApi(
             setBody(json.encodeToString(body))
             contentType(ContentType.Application.Json)
         }
-        return json.decodeFromString<PushDeviceResponse>(handle(resp))
+        return decode<PushDeviceResponse>(handle(resp))
     }
 
     override suspend fun vapidPublicKey(): VapidPublicKeyResponse {
         val resp = client.get("$root/api/notifications/vapid-public-key")
-        return json.decodeFromString<VapidPublicKeyResponse>(handle(resp))
+        return decode<VapidPublicKeyResponse>(handle(resp))
     }
 
     override suspend fun registerWebPushDevice(body: WebPushDeviceRequest): PushDeviceResponse {
@@ -155,7 +161,7 @@ class KtorSsoApi(
             setBody(json.encodeToString(body))
             contentType(ContentType.Application.Json)
         }
-        return json.decodeFromString<PushDeviceResponse>(handle(resp))
+        return decode<PushDeviceResponse>(handle(resp))
     }
 
     override suspend fun unregisterWebPushDevice(body: WebPushDeviceRequest): PushDeviceResponse {
@@ -164,7 +170,7 @@ class KtorSsoApi(
             setBody(json.encodeToString(body))
             contentType(ContentType.Application.Json)
         }
-        return json.decodeFromString<PushDeviceResponse>(handle(resp))
+        return decode<PushDeviceResponse>(handle(resp))
     }
 
     override suspend fun logout(): LogoutResponse {
@@ -175,7 +181,7 @@ class KtorSsoApi(
             setBody(ByteArray(0))
             contentType(ContentType.Application.Json)
         }
-        return json.decodeFromString<LogoutResponse>(handle(resp))
+        return decode<LogoutResponse>(handle(resp))
     }
 
     override suspend fun renewUpstreamSession(
@@ -187,7 +193,7 @@ class KtorSsoApi(
                 setBody(json.encodeToString(UpstreamSessionRenewalRequest(service, cookie)))
                 contentType(ContentType.Application.Json)
             }
-            val response = json.decodeFromString<UpstreamSessionRenewalResponse>(handle(resp))
+            val response = decode<UpstreamSessionRenewalResponse>(handle(resp))
             if (response.service != service || response.status != "renewed") {
                 throw UpstreamSessionRenewalException(RenewalContractFailure.UPSTREAM_SESSION_INVALID)
             }
