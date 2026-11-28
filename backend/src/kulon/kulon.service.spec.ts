@@ -903,6 +903,16 @@ describe('KulonService', () => {
   });
 
   it('gets courses with a future-month progress of 0', async () => {
+    // Pin only the clock (timers stay real) so the November sections below are
+    // always in the future; with the real date this broke once November came.
+    jest.useFakeTimers({
+      now: new Date(2026, 9, 15),
+      doNotFake: [
+        'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval',
+        'setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask',
+        'hrtime', 'performance',
+      ],
+    });
     (global.fetch as jest.Mock)
       .mockResolvedValueOnce({
         ok: true,
@@ -926,7 +936,7 @@ describe('KulonService', () => {
         json: async () => [{ error: false, data: { courses: [] } }],
       })
       // progress transport: ONE batched get_state POST. Both dated sections end
-      // in a future month relative to the run date -> progress 0. Kulon sends
+      // in a future month relative to the pinned date -> progress 0. Kulon sends
       // each entry's data as a JSON string.
       .mockResolvedValueOnce({
         ok: true,
@@ -945,8 +955,12 @@ describe('KulonService', () => {
           },
         ],
       });
-    const courses = await svc.getCourses(ref('u1'));
-    expect((courses.find((c) => c.id === 1) as { progress?: number } | undefined)?.progress).toBe(0);
+    try {
+      const courses = await svc.getCourses(ref('u1'));
+      expect((courses.find((c) => c.id === 1) as { progress?: number } | undefined)?.progress).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('gets assignments with deadlines from calendar endpoint', async () => {
