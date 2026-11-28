@@ -96,6 +96,11 @@ kotlin {
         }
     }
 
+    sourceSets.all {
+        languageSettings.optIn("androidx.compose.material3.ExperimentalMaterial3Api")
+        languageSettings.optIn("androidx.compose.material3.ExperimentalMaterial3ExpressiveApi")
+    }
+
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
         outputModuleName = "composeApp"
@@ -113,10 +118,9 @@ kotlin {
             implementation(libs.compose.ui)
             implementation(libs.compose.foundation)
             implementation(libs.compose.runtime)
-            // Material3 via CMP BOM (androidx.compose.material3:material3:1.5.0-alpha17 for CMP 1.11.1)
-            // wasmJs target needs the CMP-published variant (has wasm-js variant).
-            // androidMain keeps stable 1.4.0 via explicit override.
-            implementation(compose.material3)
+            // Material3 1.11.0-alpha07 (androidx 1.5.0-alpha17 on Android): the
+            // M3 Expressive APIs, with a wasmJs variant for the PWA.
+            implementation(libs.compose.material3)
             implementation(libs.compose.components.resources)
             // Dibawa Task 4 — data+network stack di commonMain:
             implementation(libs.compose.ui.graphics)
@@ -142,7 +146,6 @@ kotlin {
             // CMP aliases masih di androidMain untuk UI files yang belum pindah
             implementation(libs.compose.ui)
             implementation(libs.compose.ui.graphics)
-            implementation(libs.androidx.material3)
             implementation(libs.compose.material.icons)
             implementation(libs.datastore.preferences)
             implementation(libs.kotlinx.serialization.json)

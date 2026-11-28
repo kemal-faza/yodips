@@ -6,14 +6,14 @@ navigationMultiplatform = "2.9.2"
 coreKtx = "1.13.1"
 lifecycle = "2.8.6"
 activityCompose = "1.9.2"
-material3 = "1.4.0"
+# CMP material3 1.11.0-alpha07 = androidx material3 1.5.0-alpha17 (M3 Expressive), with a wasmJs variant.
+cmpMaterial3 = "1.11.0-alpha07"
 datastore = "1.1.1"
 junit = "4.13.2"
 coil3 = "3.4.0"
 camerax = "1.4.2"
 mlkitBarcode = "17.3.0"
 ktor = "3.5.2"
-okhttp = "4.12.0"
 serializationJson = "1.9.0"
 dateTime = "0.7.1"
 coroutinesTest = "1.10.2"
@@ -21,8 +21,6 @@ materialIconsExtended = "1.7.3"
 androidComposeUiTest = "1.10.2"
 androidTestJunit = "1.2.1"
 androidTestRunner = "1.6.2"
-retrofitVersion = "2.11.0"
-retrofitConverter = "1.0.0"
 markdownRenderer = "0.38.1"
 
 [libraries]
@@ -31,8 +29,8 @@ androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecyc
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
-# Material3 STABIL langsung androidx — lihat Global Constraints #3 (deviasi sadar dari alias CMP alpha-based)
-androidx-material3 = { group = "androidx.compose.material3", name = "material3", version.ref = "material3" }
+# One Material3 for both targets: Android and wasmJs share the Expressive APIs.
+compose-material3 = { group = "org.jetbrains.compose.material3", name = "material3", version.ref = "cmpMaterial3" }
 
 # Compose Multiplatform aliases (ui/foundation/runtime/icons). Paket kelas tetap androidx.compose.*
 compose-ui = { group = "org.jetbrains.compose.ui", name = "ui", version.ref = "composeMultiplatform" }
@@ -52,12 +50,6 @@ androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-
 androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidTestJunit" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidTestRunner" }
 
-# Networking (transit F1: retrofit masih dipakai; F2 mengganti dgn ktor & menghapus baris retrofit)
-retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofitVersion" }
-retrofit-kotlinx-serialization = { group = "com.jakewharton.retrofit", name = "retrofit2-kotlinx-serialization-converter", version.ref = "retrofitConverter" }
-okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
-okhttp-logging = { group = "com.squareup.okhttp3", name = "logging-interceptor", version.ref = "okhttp" }
-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
 
 ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
 ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
