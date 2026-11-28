@@ -46,25 +46,25 @@ object Backend {
         )
     }
 
+    // Auth calls carry their own headers (no default bearer). One shared client
+    // keeps the connection pool and TLS session warm, so a 401 → refresh on
+    // the critical path does not pay a fresh handshake.
+    private val authClient: HttpClient by lazy { createPlatformClient() }
+
     /**
      * POST /api/auth/refresh. Throws [ApiHttpException] on non-2xx.
      */
     suspend fun refresh(baseUrl: String = BASE_URL): String {
-        val client = createPlatformClient()
-        try {
-            val resp: HttpResponse = client.post("$baseUrl/api/auth/refresh") {
-                setBody(ByteArray(0))
-                header(HttpHeaders.Authorization, "Bearer ${authToken ?: ""}")
-                contentType(ContentType.Application.Json)
-            }
-            val text = resp.bodyAsText()
-            if (!resp.status.isSuccess()) {
-                throw ApiHttpException(resp.status.value, text.take(200))
-            }
-            return apiJson.decodeFromString<RefreshResponse>(text).accessToken
-        } finally {
-            client.close()
+        val resp: HttpResponse = authClient.post("$baseUrl/api/auth/refresh") {
+            setBody(ByteArray(0))
+            header(HttpHeaders.Authorization, "Bearer ${authToken ?: ""}")
+            contentType(ContentType.Application.Json)
         }
+        val text = resp.bodyAsText()
+        if (!resp.status.isSuccess()) {
+            throw ApiHttpException(resp.status.value, text.take(200))
+        }
+        return apiJson.decodeFromString<RefreshResponse>(text).accessToken
     }
 
     /**
@@ -76,9 +76,8 @@ object Backend {
         ssoCookie: String? = null,
     ): HandoffResult {
         val body = handoffBody(siapCookie, kulonCookie, ssoCookie)
-        val client = createPlatformClient()
         return try {
-            val resp: HttpResponse = client.post("$BASE_URL/api/auth/session/handoff") {
+            val resp: HttpResponse = authClient.post("$BASE_URL/api/auth/session/handoff") {
                 setBody(body)
                 contentType(ContentType.Application.Json)
             }
@@ -99,8 +98,6 @@ object Backend {
             }
         } catch (_: Exception) {
             HandoffResult.Failure(UserMessages.NETWORK)
-        } finally {
-            client.close()
         }
     }
 }
