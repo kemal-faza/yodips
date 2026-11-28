@@ -1,6 +1,7 @@
 @file:OptIn(kotlin.time.ExperimentalTime::class)
 package ac.undip.sso.ui.feature
 
+import ac.undip.sso.core.data.CacheKeys
 import ac.undip.sso.core.data.SsoRepository
 import ac.undip.sso.core.network.ApiResult
 import ac.undip.sso.core.network.SiapAbsen
@@ -53,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
 // Compiled once: these run per row during composition.
@@ -137,16 +140,23 @@ fun ScheduleScreen(repo: SsoRepository) {
                 }
             }
         }
+        // Dosen hanya dekorasi: dimuat paralel, jadwal tampil lewat `state`
+        // tanpa menunggu lookup dosen.
         RefreshableLoadableData(
             load = {
-                loadLookups(false)
-                repo.jadwal()
+                coroutineScope {
+                    launch { loadLookups(false) }
+                    repo.jadwal()
+                }
             },
             onRefresh = {
-                loadLookups(true)
-                repo.jadwal(force = true)
+                coroutineScope {
+                    launch { loadLookups(true) }
+                    repo.jadwal(force = true)
+                }
             },
             emptyMessage = "Belum ada jadwal.",
+            state = repo.state(CacheKeys.JADWAL),
             staleService = UpstreamSessionService.SIAP,
             loading = { ScheduleSkeleton() },
         ) { jadwal ->

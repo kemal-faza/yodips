@@ -8,13 +8,16 @@ import ac.undip.sso.core.network.SiapJadwal
 import ac.undip.sso.core.network.SiapProfile
 import ac.undip.sso.core.network.UpstreamSessionService
 import ac.undip.sso.ui.common.LoadableData
-import ac.undip.sso.ui.common.RefreshableLoadableData
+import ac.undip.sso.ui.common.REFRESH_COOLDOWN_MS
+import ac.undip.sso.ui.common.StaleSessionState
+import ac.undip.sso.ui.common.isStaleForService
 import ac.undip.sso.ui.common.SkeletonBlock
 import ac.undip.sso.ui.common.SkeletonGroup
 import ac.undip.sso.ui.theme.AppCard
 import ac.undip.sso.ui.theme.AppElevation
 import ac.undip.sso.ui.theme.accentForeground
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -32,15 +35,20 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -62,6 +71,7 @@ private val WAKTU_REGEX =
 
 internal const val DashboardContentBottomPadding = 32
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     repo: SsoRepository,
@@ -71,60 +81,56 @@ fun DashboardScreen(
     onOpenCourses: () -> Unit = {},
 ) {
     var refreshTick by remember { mutableIntStateOf(0) }
-    RefreshableLoadableData(
-        load = { repo.profile() },
+    var isRefreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val lastRefreshAt = remember { arrayOf(0L) }
+    val profile by remember(repo) { requireNotNull(repo.state<SiapProfile>(CacheKeys.PROFILE)) }.collectAsState()
+
+    // A dead SIAP session affects every section below: show one re-login CTA
+    // instead of four stacked stale cards.
+    val p = profile
+    if (p is ApiResult.Error && isStaleForService(p.type, UpstreamSessionService.SIAP)) {
+        StaleSessionState(UpstreamSessionService.SIAP)
+        return
+    }
+
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
         onRefresh = {
+            val now = nowMs()
+            if (now - lastRefreshAt[0] < REFRESH_COOLDOWN_MS) return@PullToRefreshBox
+            lastRefreshAt[0] = now
+            isRefreshing = true
             refreshTick++
-            repo.profile(force = true)
+            scope.launch {
+                repo.profile(force = true)
+                isRefreshing = false
+            }
         },
-        emptyMessage = "Belum ada data",
-        state = repo.state(CacheKeys.PROFILE),
-        staleService = UpstreamSessionService.SIAP,
-        loading = { DashboardSkeleton() },
-    ) { profile ->
-        DashboardContent(profile, repo, onOpenIrs, onOpenKhs, onOpenNotifications, onOpenCourses, refreshTick)
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        DashboardContent(repo, onOpenIrs, onOpenKhs, onOpenNotifications, onOpenCourses, refreshTick)
     }
 }
 
-/**
- * Bentuk halaman Dashboard selama muat pertama: sapaan, tiga kartu statistik,
- * tiga kartu menu, lalu daftar kelas. Menahan tinggi tiap bagian supaya data
- * yang datang tidak menggeser layout (dulu: satu spinner di tengah layar).
- */
+/** Greeting placeholder while the profile loads; keeps the header height stable. */
 @Composable
-private fun DashboardSkeleton() {
+private fun DashboardHeaderSkeleton() {
     SkeletonGroup {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = DashboardContentBottomPadding.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SkeletonBlock(Modifier.fillMaxWidth(0.62f).height(30.dp))
-                SkeletonBlock(Modifier.fillMaxWidth(0.48f).height(16.dp))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(3) {
-                    SkeletonBlock(Modifier.weight(1f).height(74.dp), shape = RoundedCornerShape(12.dp))
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(3) {
-                    SkeletonBlock(Modifier.weight(1f).height(58.dp), shape = RoundedCornerShape(12.dp))
-                }
-            }
-            SkeletonBlock(Modifier.fillMaxWidth(0.42f).height(20.dp))
-            repeat(3) {
-                SkeletonBlock(Modifier.fillMaxWidth().height(62.dp), shape = RoundedCornerShape(12.dp))
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SkeletonBlock(Modifier.fillMaxWidth(0.62f).height(30.dp))
+            SkeletonBlock(Modifier.fillMaxWidth(0.48f).height(16.dp))
         }
     }
 }
 
+/**
+ * Every section loads independently and in parallel: the profile only drives
+ * the greeting, so a slow SIAP profile scrape no longer delays stats, the
+ * upcoming classes, or the charts.
+ */
 @Composable
 private fun DashboardContent(
-    profile: SiapProfile,
     repo: SsoRepository,
     onOpenIrs: () -> Unit,
     onOpenKhs: () -> Unit,
@@ -144,18 +150,15 @@ private fun DashboardContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (profile.nama.isBlank()) "Selamat datang" else "Halo, ${profile.nama.split(' ').firstOrNull() ?: profile.nama}!",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = accentForeground(),
-                )
-                Text(
-                    "${profile.prodi} · ${profile.nim}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Box(Modifier.weight(1f)) {
+                LoadableData(
+                    load = { repo.profile() },
+                    state = repo.state(CacheKeys.PROFILE),
+                    staleService = UpstreamSessionService.SIAP,
+                    loading = { DashboardHeaderSkeleton() },
+                ) { profile ->
+                    DashboardGreeting(profile)
+                }
             }
             IconButton(onClick = onOpenNotifications) {
                 Icon(
@@ -183,12 +186,30 @@ private fun DashboardContent(
             load = { repo.jadwal(force = refreshTick > 0) },
             emptyMessage = "Belum ada jadwal",
             refreshTrigger = refreshTick,
+            state = repo.state(CacheKeys.JADWAL),
             staleService = UpstreamSessionService.SIAP,
         ) { jadwal ->
             UpcomingClasses(jadwal)
         }
 
         AcademicCharts(repo, refreshTick)
+    }
+}
+
+@Composable
+private fun DashboardGreeting(profile: SiapProfile) {
+    Column {
+        Text(
+            if (profile.nama.isBlank()) "Selamat datang" else "Halo, ${profile.nama.split(' ').firstOrNull() ?: profile.nama}!",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = accentForeground(),
+        )
+        Text(
+            "${profile.prodi} · ${profile.nim}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

@@ -23,6 +23,8 @@ import ac.undip.sso.core.network.SessionExpiredEvents
 import ac.undip.sso.core.network.SsoApi
 import ac.undip.sso.core.network.UpstreamSessionService
 import ac.undip.sso.ioDispatcher
+import ac.undip.sso.nowMs
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
@@ -138,8 +140,21 @@ class SsoRepository(
      *  sesi backend masih hidup → coba silent refresh dulu (rotasi diam-diam),
      *  baru dialog bila refresh sendiri 401 (SESSION_DEAD). Network error
      *  dibiarkan (offline ≠ sesi mati). */
-    suspend fun sessionStatus(): ApiResult<MeResponse> =
-        refresher.safe(retryable = true, serviceStale = false) { api.me() }
+    suspend fun sessionStatus(maxAgeMs: Long = 0): ApiResult<MeResponse> {
+        if (maxAgeMs > 0) {
+            lastSessionStatus?.let { (at, value) ->
+                if (nowMs() - at <= maxAgeMs) return value
+            }
+        }
+        val result = refresher.safe(retryable = true, serviceStale = false) { api.me() }
+        lastSessionStatus = if (result is ApiResult.Success) nowMs() to result else null
+        return result
+    }
+
+    // Last successful `/me`, so a screen right after boot (Scan) can skip a
+    // redundant round trip. Dropped on logout and on any failed check.
+    @Volatile
+    private var lastSessionStatus: Pair<Long, ApiResult.Success<MeResponse>>? = null
 
     /**
      * Refresh proaktif JWT (lihat [SessionRefresher.ensureFresh]) — dipanggil
@@ -244,6 +259,7 @@ class SsoRepository(
 
     /** Cancel ticket recovery and clear user-scoped memory/disk cache on logout. */
     suspend fun clearForLogout() {
+        lastSessionStatus = null
         try {
             refresher.clearForLogout()
         } finally {

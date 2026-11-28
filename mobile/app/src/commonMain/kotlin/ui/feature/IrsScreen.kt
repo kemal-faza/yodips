@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 // Compiled once: these run per row during composition.
@@ -121,11 +122,13 @@ fun IrsScreen(
                 lastRefreshAt[0] = now
                 isRefreshing = true
                 scope.launch {
-                    repo.profile(force = true)
-                    repo.lecturers(force = true)
-                    repo.jadwal(force = true)
-                    repo.absen(force = true)
-                    repo.irs(force = true)
+                    coroutineScope {
+                        launch { repo.profile(force = true) }
+                        launch { repo.lecturers(force = true) }
+                        launch { repo.jadwal(force = true) }
+                        launch { repo.absen(force = true) }
+                        launch { repo.irs(force = true) }
+                    }
                     refreshTick++
                     isRefreshing = false
                 }
@@ -175,43 +178,53 @@ fun IrsScreen(
                         // Halaman IRS = data jarang berubah: join lookup dibaca
                         // cache-only juga, supaya masuk halaman tidak memicu
                         // request background. Pull-to-refresh yang meng-force.
-                        when (val r = repo.lecturers(revalidate = false)) {
-                            is ApiResult.Success -> {
-                                lecturerByKode =
-                                    r.data.filter { it.dosen.isNotBlank() }.associate { it.kode to it.dosen }
-                            }
+                        // Semua sumber dimuat paralel: daftar IRS tampil lewat
+                        // `state` begitu irs() selesai, join menyusul.
+                        coroutineScope {
+                            launch {
+                                when (val r = repo.lecturers(revalidate = false)) {
+                                    is ApiResult.Success -> {
+                                        lecturerByKode =
+                                            r.data.filter { it.dosen.isNotBlank() }.associate { it.kode to it.dosen }
+                                    }
 
-                            is ApiResult.Error -> {
-                                if (r.type == ErrorType.STALE_SESSION) joinsStale = true
+                                    is ApiResult.Error -> {
+                                        if (r.type == ErrorType.STALE_SESSION) joinsStale = true
+                                    }
+                                }
                             }
-                        }
-                        when (val r = repo.jadwal(revalidate = false)) {
-                            is ApiResult.Success -> {
-                                jadwalByNama = r.data
-                                    .filter { it.matakuliah.isNotBlank() && it.tanggal.isNotBlank() }
-                                    .distinctBy { it.matakuliah.trim().lowercase() }
-                                    .associate { it.matakuliah.trim().lowercase() to it }
-                            }
+                            launch {
+                                when (val r = repo.jadwal(revalidate = false)) {
+                                    is ApiResult.Success -> {
+                                        jadwalByNama = r.data
+                                            .filter { it.matakuliah.isNotBlank() && it.tanggal.isNotBlank() }
+                                            .distinctBy { it.matakuliah.trim().lowercase() }
+                                            .associate { it.matakuliah.trim().lowercase() to it }
+                                    }
 
-                            is ApiResult.Error -> {
-                                if (r.type == ErrorType.STALE_SESSION) joinsStale = true
+                                    is ApiResult.Error -> {
+                                        if (r.type == ErrorType.STALE_SESSION) joinsStale = true
+                                    }
+                                }
                             }
-                        }
-                        when (val r = repo.absen(revalidate = false)) {
-                            is ApiResult.Success -> {
-                                absenByNama = r.data.associate { it.nama.trim().lowercase() to it }
-                                // Join by kode MIK lebih tahan terhadap perbedaan
-                                // format nama antar payload SIAP; nama tetap
-                                // dipakai sebagai fallback (backend lama).
-                                absenByKode =
-                                    r.data.filter { it.kode.isNotBlank() }.associate { it.kode to it }
-                            }
+                            launch {
+                                when (val r = repo.absen(revalidate = false)) {
+                                    is ApiResult.Success -> {
+                                        absenByNama = r.data.associate { it.nama.trim().lowercase() to it }
+                                        // Join by kode MIK lebih tahan terhadap perbedaan
+                                        // format nama antar payload SIAP; nama tetap
+                                        // dipakai sebagai fallback (backend lama).
+                                        absenByKode =
+                                            r.data.filter { it.kode.isNotBlank() }.associate { it.kode to it }
+                                    }
 
-                            is ApiResult.Error -> {
-                                if (r.type == ErrorType.STALE_SESSION) joinsStale = true
+                                    is ApiResult.Error -> {
+                                        if (r.type == ErrorType.STALE_SESSION) joinsStale = true
+                                    }
+                                }
                             }
+                            repo.irs()
                         }
-                        repo.irs()
                     },
                     emptyMessage = "Belum ada IRS",
                     refreshTrigger = refreshTick,

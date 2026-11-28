@@ -87,6 +87,8 @@ fun scanOutcome(
         }
     }
 
+private const val SCAN_SESSION_MAX_AGE_MS = 60_000L
+
 /** Scan needs a valid SIAP session; Kulon/SSO alone cannot record attendance. */
 internal fun scanAllowed(me: MeResponse): Boolean = me.hasSiap
 
@@ -103,7 +105,9 @@ internal fun ScanScreen(repo: SsoRepository) {
         onBack = nav?.let { { it.onNavigateDashboard() } },
     ) {
         LoadableData(
-            load = { repo.sessionStatus() },
+            // Reuse the boot-time `/me` when it is recent: the backend's own
+            // probe cache is 60 s, so a fresher check would return the same.
+            load = { repo.sessionStatus(maxAgeMs = SCAN_SESSION_MAX_AGE_MS) },
             loading = {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()

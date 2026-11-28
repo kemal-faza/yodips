@@ -1,5 +1,6 @@
 package ac.undip.sso.ui.feature
 
+import ac.undip.sso.core.data.CacheKeys
 import ac.undip.sso.core.data.SsoRepository
 import ac.undip.sso.core.network.ApiResult
 import ac.undip.sso.core.network.KulonAssignment
@@ -68,26 +69,34 @@ private data class CourseCtx(
     val activeCourseIds: Set<Long> = emptySet(),
 )
 
+private fun courseCtx(courses: List<KulonCourse>): CourseCtx =
+    CourseCtx(
+        activeCourseIds = courses
+            .filter { it.timelineStatus == "inprogress" }
+            .map { it.id }
+            .toSet(),
+    )
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksScreen(
     repo: SsoRepository,
     onOpenDetail: (KulonAssignment) -> Unit = {},
 ) {
-    var ctx by remember { mutableStateOf(CourseCtx()) }
+    // Seeded from the already-cached course list so a re-entered screen buckets
+    // tasks correctly in its first frame. Tasks still wait for the course list
+    // on a cold load: without it every task falls out of "Perlu dikerjakan"
+    // and the default filter would flash a false empty state.
+    var ctx by remember {
+        val cached = repo.state<List<KulonCourse>>(CacheKeys.COURSES_LIST)?.value
+        mutableStateOf((cached as? ApiResult.Success)?.data?.let(::courseCtx) ?: CourseCtx())
+    }
     FeatureScreen("Tugas") {
         suspend fun loadData(force: Boolean): ApiResult<List<KulonAssignment>> = coroutineScope {
             val courses = async { repo.courseList(force) }
             val assignments = async { repo.assignments(force) }
             when (val r = courses.await()) {
-                is ApiResult.Success -> {
-                    ctx = CourseCtx(
-                        activeCourseIds = r.data
-                            .filter { it.timelineStatus == "inprogress" }
-                            .map { it.id }
-                            .toSet(),
-                    )
-                }
+                is ApiResult.Success -> ctx = courseCtx(r.data)
                 is ApiResult.Error -> Unit
             }
             assignments.await()

@@ -1,6 +1,8 @@
 package ac.undip.sso.ui.feature
 
+import ac.undip.sso.core.data.CacheKeys
 import ac.undip.sso.core.data.SsoRepository
+import ac.undip.sso.core.network.ApiResult
 import ac.undip.sso.core.network.KulonCourse
 import ac.undip.sso.core.network.UpstreamSessionService
 import ac.undip.sso.ui.common.LoadableData
@@ -32,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +43,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 @Composable
 fun CoursesScreen(
@@ -47,16 +55,41 @@ fun CoursesScreen(
     onOpenCourse: (KulonCourse) -> Unit,
     onBack: () -> Unit,
 ) {
+    // The light list (also used by Tugas) renders first; the full payload adds
+    // progress and lecturers when it arrives.
+    val scope = rememberCoroutineScope()
+    val courses = remember(repo) {
+        val full = requireNotNull(repo.state<List<KulonCourse>>(CacheKeys.COURSES))
+        val light = requireNotNull(repo.state<List<KulonCourse>>(CacheKeys.COURSES_LIST))
+        combine(full, light, ::preferFullCourses).stateIn(scope, SharingStarted.Eagerly, preferFullCourses(full.value, light.value))
+    }
     FeatureScreen("Mata Kuliah", onBack = onBack) {
         LoadableData(
-            load = { repo.courses() },
+            load = {
+                coroutineScope {
+                    launch { repo.courseList() }
+                    repo.courses()
+                }
+            },
             emptyMessage = "Belum ada mata kuliah yang diambil",
+            state = courses,
             staleService = UpstreamSessionService.KULON,
         ) { courses ->
             CoursesContent(courses, onOpenCourse)
         }
     }
 }
+
+/** Full course data wins; the light list stands in until it succeeds. */
+internal fun preferFullCourses(
+    full: ApiResult<List<KulonCourse>>?,
+    light: ApiResult<List<KulonCourse>>?,
+): ApiResult<List<KulonCourse>>? =
+    when {
+        full is ApiResult.Success -> full
+        light is ApiResult.Success -> light
+        else -> full ?: light
+    }
 
 @Composable
 private fun CoursesContent(
