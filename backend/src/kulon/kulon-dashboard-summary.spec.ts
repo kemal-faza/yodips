@@ -14,13 +14,14 @@ const ref = (sub = 'u1', sessionGeneration = GENERATION) => ({
 });
 
 const NO_STORE: SessionStore = {
-  get: async () => null,
   getIfGeneration: async () => null,
   replaceIfUnchanged: async () => 'dead',
-  clear: async () => undefined,
   clearIfGeneration: async () => true,
+  listBySub: async () => [],
+  clearAllForSub: async () => 0,
   set: async () => undefined,
   all: async () => [],
+  migrateLegacyKeys: async () => ({ scanned: 0, migrated: 0 }),
 };
 
 function makeUpstream(overrides: Record<string, unknown> = {}) {

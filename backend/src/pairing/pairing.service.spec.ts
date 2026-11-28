@@ -52,7 +52,7 @@ describe('PairingService', () => {
     (await sessionStore.listBySub(sub)).find((s) => s.clientId === PAIR_CLIENT);
 
   let legacyEnabled = true;
-  const defaultConfigGet = (key: string) => {
+  const defaultConfigGet = (key: string): unknown => {
     if (key === 'FRONTEND_BASE_URL') return 'https://app.example';
     if (key === 'SESSION_LEGACY_CLIENT_ENABLED') return legacyEnabled;
     return undefined;
