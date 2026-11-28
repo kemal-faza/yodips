@@ -1,7 +1,5 @@
 package ac.undip.sso.ui.theme
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Card
@@ -9,8 +7,6 @@ import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -105,7 +101,7 @@ data class AppElevation(
  */
 @Composable
 fun raisedSurfaceColor(): Color =
-    if (isDarkTheme()) MaterialTheme.colorScheme.surfaceContainerHigh else Color.White
+    if (isDarkTheme()) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLowest
 
 /** [CardColors] untuk permukaan terangkat; dipakai [AppCard] dan permukaan lain. */
 @Composable
@@ -215,39 +211,50 @@ fun Modifier.appCastAbove(height: Dp = 12.dp): Modifier {
 }
 
 /**
- * Kartu standar aplikasi: kartu Material 3 dengan bayangan berlapis. `Card`
- * mentah tidak punya bayangan sama sekali (elevasi M3 default 0), jadi semua
- * permukaan kartu memakai ini supaya kedalamannya konsisten.
+ * Kartu standar aplikasi (Material 3 Expressive): kedalaman dipikul warna
+ * permukaan tonal dan bentuk, bukan bayangan berlapis. [level] tetap dipakai
+ * untuk membedakan kartu diam ([AppElevation.Raised]) dari kartu yang bisa
+ * ditekan ([AppElevation.Lifted]), yang mendapat elevasi tipis.
  */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
     level: AppElevation = AppElevation.Raised,
-    shape: Shape = CardDefaults.shape,
+    shape: Shape = MaterialTheme.shapes.large,
     colors: CardColors = appCardColors(),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val depth = modifier.fillMaxWidth().appDepth(level, shape, pressed = isPressed)
+    val elevation = CardDefaults.cardElevation(
+        defaultElevation = cardElevationFor(level),
+        pressedElevation = 0.dp,
+    )
     if (onClick != null) {
         Card(
             onClick = onClick,
-            modifier = depth,
+            modifier = modifier.fillMaxWidth(),
             shape = shape,
             colors = colors,
-            elevation = CardDefaults.cardElevation(0.dp),
-            interactionSource = interactionSource,
+            elevation = elevation,
             content = content,
         )
     } else {
         Card(
-            modifier = depth,
+            modifier = modifier.fillMaxWidth(),
             shape = shape,
             colors = colors,
-            elevation = CardDefaults.cardElevation(0.dp),
+            elevation = elevation,
             content = content,
         )
     }
 }
+
+/** Light theme keeps a hairline shadow on lifted cards; dark theme relies on tone only. */
+@Composable
+private fun cardElevationFor(level: AppElevation): Dp =
+    when {
+        isDarkTheme() -> 0.dp
+        level == AppElevation.Floating -> 3.dp
+        level == AppElevation.Lifted -> 1.dp
+        else -> 0.dp
+    }

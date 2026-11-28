@@ -3,12 +3,16 @@ package ac.undip.sso.ui.theme
 import ac.undip.sso.ui.theme.Res // generated accessor (module :app)
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -19,137 +23,125 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.Font
 
-// ===== Tokens mirrored from web/DESIGN.md (web/src/assets/css/main.css) =====
-// Primary/brand (unchanged in light & dark).
+// ===== Material 3 Expressive color scheme =====
+// Tonal palette generated from the brand seed #01637E (teal). Secondary is a
+// muted teal-grey; tertiary is the Undip gold, used for highlights. Every role
+// is set so nothing falls back to the baseline purple scheme.
 val Primary = Color(0xFF01637E)
-val PrimaryForeground = Color(0xFFFFFFFF)
-
-// Neutrals - light (hsl rounded).
-val BgLight = Color(0xFFF7F7F7) // 0 0% 97%
-val FgLight = Color(0xFF0A0A0A) // 0 0% 3.9%
-val CardLight = Color(0xFFFFFFFF)
-val MutedBgLight = Color(0xFFF2F2F2) // 0 0% 95%
-val MutedFgLight = Color(0xFF737373) // 0 0% 45.1%
-val BorderLight = Color(0xFFE5E5E5) // 0 0% 89.8%
-val RingLight = Color(0xFF0A0A0A) // --ring = --foreground (0 0% 3.9%)
-
-// Neutrals - dark.
-val BgDark = Color(0xFF121212) // 0 0% 7%
-val FgDark = Color(0xFFFAFAFA) // 0 0% 98%
-val CardDark = Color(0xFF1F1F1F) // 0 0% 12%
-val MutedBgDark = Color(0xFF282828) // 0 0% 15.5%
-val MutedFgDark = Color(0xFFA3A3A3) // 0 0% 63.9%
-val BorderDark = Color(0xFF2E2E2E) // 0 0% 18%
-val RingDark = Color(0xFFD4D4D4) // --ring 0 0% 83.1%
-
-// Semantik.
-val Warn = Color(0xFFF59E0B)
-val Gold = Color(0xFFFFC107)
-val Success = Color(0xFF16A34A)
-val DangerLight = Color(0xFFDC2626)
-val DangerDark = Color(0xFFF87171)
-
-// Container / tinted roles. The web neutrals are all 0-saturation grays and the
-// brand is teal, so every Material 3 role that we don't set explicitly must be
-// overridden here — otherwise lightColorScheme()/darkColorScheme() fall back to
-// the baseline PURPLE palette (that's what made cards/avatar look purplish).
-val PrimaryContainerLight = Color(0xFFDFF1F6) // teal-100 (brand tint, not purple)
-val OnPrimaryContainerLight = Color(0xFF04313D) // dark teal text
-val PrimaryContainerDark = Color(0xFF0E3A4A) // teal-900
-val OnPrimaryContainerDark = Color(0xFFB9E2EE) // light teal text
-val SurfaceContainerLowestL = Color(0xFFFFFFFF)
-val SurfaceContainerLowL = Color(0xFFFFFFFF) // == card
-val SurfaceContainerL = Color(0xFFF3F3F3)
-val SurfaceContainerHighL = Color(0xFFEFEFEF)
-val SurfaceContainerHighestL = Color(0xFFE9E9E9)
-val SurfaceContainerLowestD = Color(0xFF0D0D0D)
-val SurfaceContainerLowD = Color(0xFF1A1A1A)
-val SurfaceContainerD = Color(0xFF242424)
-val SurfaceContainerHighD = Color(0xFF2A2A2A)
-val SurfaceContainerHighestD = Color(0xFF303030)
 
 private val LightColors =
     lightColorScheme(
         primary = Primary,
-        onPrimary = PrimaryForeground,
-        primaryContainer = PrimaryContainerLight,
-        onPrimaryContainer = OnPrimaryContainerLight,
-        secondary = MutedBgLight,
-        onSecondary = FgLight,
-        secondaryContainer = MutedBgLight,
-        onSecondaryContainer = FgLight,
-        tertiary = MutedBgLight,
-        onTertiary = FgLight,
-        tertiaryContainer = SurfaceContainerHighL,
-        onTertiaryContainer = FgLight,
-        background = BgLight,
-        onBackground = FgLight,
-        surface = CardLight,
-        onSurface = FgLight,
-        surfaceVariant = MutedBgLight,
-        onSurfaceVariant = MutedFgLight,
+        onPrimary = Color(0xFFFFFFFF),
+        primaryContainer = Color(0xFFBDE9F8),
+        onPrimaryContainer = Color(0xFF001F29),
+        secondary = Color(0xFF4C626B),
+        onSecondary = Color(0xFFFFFFFF),
+        secondaryContainer = Color(0xFFCFE6F1),
+        onSecondaryContainer = Color(0xFF071E26),
+        tertiary = Color(0xFF7A5900),
+        onTertiary = Color(0xFFFFFFFF),
+        tertiaryContainer = Color(0xFFFFDEA1),
+        onTertiaryContainer = Color(0xFF261900),
+        error = Color(0xFFBA1A1A),
+        onError = Color(0xFFFFFFFF),
+        errorContainer = Color(0xFFFFDAD6),
+        onErrorContainer = Color(0xFF410002),
+        background = Color(0xFFF5FAFC),
+        onBackground = Color(0xFF171C1F),
+        surface = Color(0xFFF5FAFC),
+        onSurface = Color(0xFF171C1F),
+        surfaceVariant = Color(0xFFDBE4E8),
+        onSurfaceVariant = Color(0xFF40484C),
         surfaceTint = Primary,
-        surfaceContainerLowest = SurfaceContainerLowestL,
-        surfaceContainerLow = SurfaceContainerLowL,
-        surfaceContainer = SurfaceContainerL,
-        surfaceContainerHigh = SurfaceContainerHighL,
-        surfaceContainerHighest = SurfaceContainerHighestL,
-        inverseSurface = FgLight,
-        inverseOnSurface = BgLight,
-        inversePrimary = PrimaryContainerDark,
-        outline = BorderLight,
-        outlineVariant = SurfaceContainerHighL,
-        error = DangerLight,
-        onError = PrimaryForeground,
-        errorContainer = Color(0xFFFCE4E4),
-        onErrorContainer = Color(0xFF7A1515),
+        surfaceDim = Color(0xFFD6DBDE),
+        surfaceBright = Color(0xFFF5FAFC),
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Color(0xFFEFF4F7),
+        surfaceContainer = Color(0xFFE9EFF1),
+        surfaceContainerHigh = Color(0xFFE3E9EB),
+        surfaceContainerHighest = Color(0xFFDEE3E6),
+        inverseSurface = Color(0xFF2C3134),
+        inverseOnSurface = Color(0xFFECF1F4),
+        inversePrimary = Color(0xFF87D1EB),
+        outline = Color(0xFF70787C),
+        outlineVariant = Color(0xFFBFC8CC),
+        scrim = Color(0xFF000000),
     )
 
 private val DarkColors =
     darkColorScheme(
-        primary = Primary,
-        onPrimary = PrimaryForeground,
-        primaryContainer = PrimaryContainerDark,
-        onPrimaryContainer = OnPrimaryContainerDark,
-        secondary = MutedBgDark,
-        onSecondary = FgDark,
-        secondaryContainer = MutedBgDark,
-        onSecondaryContainer = FgDark,
-        tertiary = MutedBgDark,
-        onTertiary = FgDark,
-        tertiaryContainer = SurfaceContainerHighD,
-        onTertiaryContainer = FgDark,
-        background = BgDark,
-        onBackground = FgDark,
-        surface = CardDark,
-        onSurface = FgDark,
-        surfaceVariant = MutedBgDark,
-        onSurfaceVariant = MutedFgDark,
-        surfaceTint = Primary,
-        surfaceContainerLowest = SurfaceContainerLowestD,
-        surfaceContainerLow = SurfaceContainerLowD,
-        surfaceContainer = SurfaceContainerD,
-        surfaceContainerHigh = SurfaceContainerHighD,
-        surfaceContainerHighest = SurfaceContainerHighestD,
-        inverseSurface = BgLight,
-        inverseOnSurface = FgLight,
-        inversePrimary = PrimaryContainerLight,
-        outline = BorderDark,
-        outlineVariant = SurfaceContainerHighD,
-        error = DangerDark,
-        onError = FgDark,
-        errorContainer = Color(0xFF401719),
-        onErrorContainer = Color(0xFFF9CFCF),
+        primary = Color(0xFF87D1EB),
+        onPrimary = Color(0xFF003544),
+        primaryContainer = Color(0xFF004D61),
+        onPrimaryContainer = Color(0xFFBDE9F8),
+        secondary = Color(0xFFB3CAD4),
+        onSecondary = Color(0xFF1E333C),
+        secondaryContainer = Color(0xFF354A53),
+        onSecondaryContainer = Color(0xFFCFE6F1),
+        tertiary = Color(0xFFF6BE48),
+        onTertiary = Color(0xFF402D00),
+        tertiaryContainer = Color(0xFF5C4300),
+        onTertiaryContainer = Color(0xFFFFDEA1),
+        error = Color(0xFFFFB4AB),
+        onError = Color(0xFF690005),
+        errorContainer = Color(0xFF93000A),
+        onErrorContainer = Color(0xFFFFDAD6),
+        background = Color(0xFF0F1416),
+        onBackground = Color(0xFFDEE3E6),
+        surface = Color(0xFF0F1416),
+        onSurface = Color(0xFFDEE3E6),
+        surfaceVariant = Color(0xFF40484C),
+        onSurfaceVariant = Color(0xFFBFC8CC),
+        surfaceTint = Color(0xFF87D1EB),
+        surfaceDim = Color(0xFF0F1416),
+        surfaceBright = Color(0xFF353A3D),
+        surfaceContainerLowest = Color(0xFF0A0F11),
+        surfaceContainerLow = Color(0xFF171C1F),
+        surfaceContainer = Color(0xFF1B2023),
+        surfaceContainerHigh = Color(0xFF252B2D),
+        surfaceContainerHighest = Color(0xFF303538),
+        inverseSurface = Color(0xFFDEE3E6),
+        inverseOnSurface = Color(0xFF2C3134),
+        inversePrimary = Primary,
+        outline = Color(0xFF899296),
+        outlineVariant = Color(0xFF40484C),
+        scrim = Color(0xFF000000),
     )
 
-// Radius follows web --radius scale (0.5rem = 8dp; -sm=-4px, -md=-2px, -xl=+4px).
+/** Status colors the scheme has no role for (task "done", grade A/B). */
+@Immutable
+data class StatusColors(
+    val success: Color,
+    val onSuccess: Color,
+    val successContainer: Color,
+    val onSuccessContainer: Color,
+)
+
+private val LightStatus = StatusColors(
+    success = Color(0xFF2E6C35),
+    onSuccess = Color(0xFFFFFFFF),
+    successContainer = Color(0xFFB0F2AF),
+    onSuccessContainer = Color(0xFF002108),
+)
+
+private val DarkStatus = StatusColors(
+    success = Color(0xFF95D595),
+    onSuccess = Color(0xFF00390F),
+    successContainer = Color(0xFF13521F),
+    onSuccessContainer = Color(0xFFB0F2AF),
+)
+
+val LocalStatusColors = staticCompositionLocalOf { LightStatus }
+
+// Expressive shape scale: larger, softer corners than the baseline.
 private val AppShapes =
     Shapes(
-        extraSmall = RoundedCornerShape(4.dp), // --radius-sm
-        small = RoundedCornerShape(6.dp), // --radius-md
-        medium = RoundedCornerShape(8.dp), // --radius = 0.5rem
-        large = RoundedCornerShape(12.dp), // --radius-xl
-        extraLarge = RoundedCornerShape(16.dp), // mobile-only larger radius
+        extraSmall = RoundedCornerShape(8.dp),
+        small = RoundedCornerShape(12.dp),
+        medium = RoundedCornerShape(16.dp),
+        large = RoundedCornerShape(24.dp),
+        extraLarge = RoundedCornerShape(32.dp),
     )
 
 // ===== Geist (mirrors web font stack: Geist 400/500/600/700) =====
@@ -205,23 +197,30 @@ val LocalIsDark = staticCompositionLocalOf { false }
 @Composable
 fun isDarkTheme(): Boolean = LocalIsDark.current
 
+/** Accent for text/icons. The dark scheme's primary is a light teal, so it reads on both. */
+@Composable
+fun accentForeground(): Color = MaterialTheme.colorScheme.primary
+
 /**
- * Foreground accent for text/icons: primary teal in light, neutral foreground in
- * dark. Teal (`#01637E`) has poor contrast on the dark background, so dark mode
- * keeps primary exclusively for element backgrounds (buttons, FAB, accent bars)
- * and renders text/icons in the neutral foreground instead.
+ * Wallpaper-based colors where the platform has them (Android 12+); null keeps
+ * the brand scheme (older Android, wasm).
  */
 @Composable
-fun accentForeground(): Color = if (isDarkTheme()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
+internal expect fun platformDynamicColorScheme(darkTheme: Boolean): ColorScheme?
 
 @Composable
 fun UndipSSOTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalIsDark provides darkTheme) {
-        MaterialTheme(
-            colorScheme = if (darkTheme) DarkColors else LightColors,
+    val colors = platformDynamicColorScheme(darkTheme) ?: if (darkTheme) DarkColors else LightColors
+    CompositionLocalProvider(
+        LocalIsDark provides darkTheme,
+        LocalStatusColors provides if (darkTheme) DarkStatus else LightStatus,
+    ) {
+        MaterialExpressiveTheme(
+            colorScheme = colors,
+            motionScheme = MotionScheme.expressive(),
             shapes = AppShapes,
             typography = appTypography(),
             content = content,
