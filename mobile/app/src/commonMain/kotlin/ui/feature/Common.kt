@@ -8,6 +8,8 @@ import ac.undip.sso.core.network.SiapIrs
 import ac.undip.sso.core.network.SiapKhs
 import ac.undip.sso.core.network.sksKumulatif
 import ac.undip.sso.nowMs
+import ac.undip.sso.ui.privacy.PrivateField
+import ac.undip.sso.ui.privacy.PrivateText
 import ac.undip.sso.ui.theme.AppCard
 import ac.undip.sso.ui.theme.accentForeground
 import ac.undip.sso.ui.theme.appCardColors
@@ -201,6 +203,7 @@ internal fun AcademicStatsContent(
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         AcademicStatCard(
             label = "IPK",
+            field = PrivateField.Ipk,
             container = MaterialTheme.colorScheme.primaryContainer,
             content = MaterialTheme.colorScheme.onPrimaryContainer,
             value = k?.let { formatIpk(it.ipk) },
@@ -210,6 +213,7 @@ internal fun AcademicStatsContent(
         )
         AcademicStatCard(
             label = "SKS Kumulatif",
+            field = PrivateField.Sks,
             container = MaterialTheme.colorScheme.secondaryContainer,
             content = MaterialTheme.colorScheme.onSecondaryContainer,
             value = k?.let { formatSks(it.sksKumulatif) },
@@ -219,6 +223,7 @@ internal fun AcademicStatsContent(
         )
         AcademicStatCard(
             label = "SKS Semester",
+            field = PrivateField.Sks,
             container = MaterialTheme.colorScheme.tertiaryContainer,
             content = MaterialTheme.colorScheme.onTertiaryContainer,
             value = i?.let { formatSks(it.totalSks) },
@@ -235,6 +240,7 @@ private fun AcademicStatCard(
     value: String?,
     loading: Boolean,
     tag: String,
+    field: PrivateField,
     container: Color,
     content: Color,
     modifier: Modifier = Modifier,
@@ -264,14 +270,14 @@ private fun AcademicStatCard(
                         ),
                 )
             } else {
-                Text(
+                PrivateText(
                     value ?: "—",
+                    field = field,
                     modifier = Modifier.testTag("$tag-value"),
                     style = MaterialTheme.typography.headlineSmall,
                     color = content,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

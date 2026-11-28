@@ -18,10 +18,13 @@ import ac.undip.sso.ui.feature.NilaiDetailScreen
 import ac.undip.sso.ui.feature.ProfileScreen
 import ac.undip.sso.ui.feature.ScanScreen
 import ac.undip.sso.ui.feature.ScheduleScreen
+import ac.undip.sso.ui.feature.SettingsScreen
 import ac.undip.sso.ui.feature.TasksScreen
 import ac.undip.sso.ui.navigation.AppNavigation
 import ac.undip.sso.ui.navigation.LocalAppNavigation
 import ac.undip.sso.ui.navigation.LocalRequireLogin
+import ac.undip.sso.ui.privacy.LocalPrivacy
+import ac.undip.sso.ui.privacy.rememberPrivacySettings
 import ac.undip.sso.ui.theme.ThemeController
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -108,6 +111,7 @@ fun AppShell(
     debugContent: (@Composable () -> Unit)? = null,
 ) {
     val navController = rememberNavController()
+    val privacy = rememberPrivacySettings()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     // Selected task handed to the detail sub-screen (navigated by id so the
@@ -127,6 +131,7 @@ fun AppShell(
             },
         ),
         LocalRequireLogin provides onLogout,
+        LocalPrivacy provides privacy,
     ) {
         Scaffold(
             bottomBar = { ShellBottomBar(currentRoute) { route -> navigate(navController, route) } },
@@ -196,10 +201,13 @@ fun AppShell(
             composable(Tab.Profile.route) {
                 ProfileScreen(
                     repo = repo,
-                    themeController = themeController,
+                    onOpenSettings = { navController.navigate("settings") },
                     onLogout = onLogout,
                     debugContent = debugContent,
                 )
+            }
+            composable("settings") {
+                SettingsScreen(themeController = themeController, onBack = { navController.popBackStack() })
             }
             composable("khs") {
                 KhsScreen(

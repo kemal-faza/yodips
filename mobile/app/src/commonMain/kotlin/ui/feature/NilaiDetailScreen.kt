@@ -5,6 +5,8 @@ import ac.undip.sso.core.network.SiapNilaiDetail
 import ac.undip.sso.core.network.SiapNilaiKomponen
 import ac.undip.sso.core.network.UpstreamSessionService
 import ac.undip.sso.ui.common.LoadableData
+import ac.undip.sso.ui.privacy.PrivateField
+import ac.undip.sso.ui.privacy.PrivateText
 import ac.undip.sso.ui.theme.AppCard
 import ac.undip.sso.ui.theme.AppElevation
 import ac.undip.sso.ui.theme.accentForeground
@@ -83,8 +85,9 @@ private fun NilaiDetailContent(detail: SiapNilaiDetail) {
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
-                Text(
+                PrivateText(
                     formatNilai(detail.nilaiAkhir),
+                    PrivateField.Nilai,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -143,8 +146,9 @@ private fun KomponenRow(komponen: SiapNilaiKomponen) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(
+        PrivateText(
             formatNilai(komponen.nilai),
+            PrivateField.Nilai,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )

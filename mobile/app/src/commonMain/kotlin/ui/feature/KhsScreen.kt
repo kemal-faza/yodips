@@ -7,6 +7,8 @@ import ac.undip.sso.core.network.UpstreamSessionService
 import ac.undip.sso.ui.common.RefreshableLoadableData
 import ac.undip.sso.ui.common.SkeletonBlock
 import ac.undip.sso.ui.common.SkeletonGroup
+import ac.undip.sso.ui.privacy.PrivateField
+import ac.undip.sso.ui.privacy.PrivateText
 import ac.undip.sso.ui.theme.AppCard
 import ac.undip.sso.ui.theme.AppElevation
 import ac.undip.sso.ui.theme.accentForeground
@@ -66,7 +68,7 @@ fun KhsScreen(
                             Column {
                                 Text("IPK Kumulatif", style = MaterialTheme.typography.labelLarge)
                                 Spacer(Modifier.height(2.dp))
-                                Text(formatIpk(khs.ipk), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                                PrivateText(formatIpk(khs.ipk), PrivateField.Ipk, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -81,14 +83,25 @@ fun KhsScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     color = accentForeground(),
                                 )
-                                Text("IP ${formatIpk(sem.ip)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Row {
+                                    Text("IP ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    PrivateText(formatIpk(sem.ip), PrivateField.Ipk, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                             if (sem.totalSks > 0) {
-                                Text(
-                                    "SKS ${formatSks(sem.totalSks)}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Row {
+                                    Text(
+                                        "SKS ",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    PrivateText(
+                                        formatSks(sem.totalSks),
+                                        PrivateField.Sks,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                             Spacer(Modifier.height(8.dp))
                             semanticNilai(sem, onOpenNilaiDetail)
@@ -182,8 +195,9 @@ private fun GradeBadge(grade: String) {
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
-        Text(
+        PrivateText(
             grade.ifBlank { "—" },
+            PrivateField.Nilai,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),

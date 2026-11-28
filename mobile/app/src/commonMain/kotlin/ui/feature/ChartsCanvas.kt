@@ -5,6 +5,8 @@ import ac.undip.sso.core.data.SsoRepository
 import ac.undip.sso.core.network.SiapKhs
 import ac.undip.sso.core.network.UpstreamSessionService
 import ac.undip.sso.ui.common.LoadableData
+import ac.undip.sso.ui.privacy.PrivateContent
+import ac.undip.sso.ui.privacy.PrivateField
 import ac.undip.sso.ui.theme.AppCard
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -77,6 +79,7 @@ internal fun AcademicCharts(repo: SsoRepository, refreshTick: Int) {
             LineChartCard(
                 title = "Tren Indeks Prestasi (IP)",
                 subtitle = "Riwayat IP per semester",
+                field = PrivateField.Ipk,
                 values = ipValues,
                 yMax = 4f,
                 fill = false,
@@ -85,6 +88,7 @@ internal fun AcademicCharts(repo: SsoRepository, refreshTick: Int) {
             LineChartCard(
                 title = "Akumulasi SKS",
                 subtitle = "Pertumbuhan SKS menuju kelulusan",
+                field = PrivateField.Sks,
                 values = sksValues,
                 yMax = 160f,
                 target = 144f,
@@ -99,6 +103,7 @@ internal fun AcademicCharts(repo: SsoRepository, refreshTick: Int) {
 private fun ChartCard(
     title: String,
     subtitle: String,
+    field: PrivateField,
     content: @Composable () -> Unit,
 ) {
     AppCard {
@@ -107,7 +112,7 @@ private fun ChartCard(
             if (subtitle.isNotBlank()) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            content()
+            PrivateContent(field, content)
         }
     }
 }
@@ -116,13 +121,14 @@ private fun ChartCard(
 private fun LineChartCard(
     title: String,
     subtitle: String,
+    field: PrivateField,
     values: List<Float>,
     yMax: Float,
     target: Float? = null,
     targetLabel: String? = null,
     fill: Boolean = false,
 ) {
-    ChartCard(title, subtitle) {
+    ChartCard(title, subtitle, field) {
         if (values.isEmpty()) EmptyInline() else AreaLineChart(values, yMax, target, targetLabel, fill)
     }
 }
@@ -264,7 +270,7 @@ private fun AreaLineChart(
 @Composable
 private fun GradeChartCard(khs: SiapKhs) {
     val rows = remember(khs) { gradeRows(khs) }
-    ChartCard("Distribusi Nilai Huruf", "Perolehan grade per semester") {
+    ChartCard("Distribusi Nilai Huruf", "Perolehan grade per semester", PrivateField.Nilai) {
         if (rows.isEmpty()) {
             EmptyInline()
         } else {

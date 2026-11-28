@@ -7,9 +7,10 @@ import ac.undip.sso.core.network.UpstreamSessionService
 import ac.undip.sso.ui.common.RefreshableLoadableData
 import ac.undip.sso.ui.common.SkeletonBlock
 import ac.undip.sso.ui.common.SkeletonGroup
+import ac.undip.sso.ui.privacy.PrivateField
+import ac.undip.sso.ui.privacy.PrivateText
 import ac.undip.sso.ui.theme.AppCard
 import ac.undip.sso.ui.theme.AppElevation
-import ac.undip.sso.ui.theme.ThemeController
 import ac.undip.sso.ui.theme.accentForeground
 import ac.undip.sso.ui.theme.appCardColors
 import androidx.compose.foundation.BorderStroke
@@ -32,8 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,20 +73,15 @@ private data class PGroup(
 @Composable
 fun ProfileScreen(
     repo: SsoRepository,
-    themeController: ThemeController,
+    onOpenSettings: () -> Unit,
     onLogout: () -> Unit,
     debugContent: (@Composable () -> Unit)? = null,
 ) {
-    val darkTheme = themeController.dark
     FeatureScreen(
         "Profil",
         headerAction = {
-            IconButton(onClick = themeController::toggle) {
-                Icon(
-                    if (darkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
-                    contentDescription = if (darkTheme) "Mode terang" else "Mode gelap",
-                    tint = accentForeground(),
-                )
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Outlined.Settings, contentDescription = "Pengaturan", tint = accentForeground())
             }
         },
     ) {
@@ -309,7 +304,7 @@ private fun InfoRow(
 ) {
     Column(Modifier.fillMaxWidth()) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        PrivateText(value, PrivateField.Identitas, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(6.dp))
     }
 }

@@ -14,6 +14,8 @@ import ac.undip.sso.ui.common.StaleSessionState
 import ac.undip.sso.ui.common.isStaleForService
 import ac.undip.sso.ui.common.SkeletonBlock
 import ac.undip.sso.ui.common.SkeletonGroup
+import ac.undip.sso.ui.privacy.PrivateField
+import ac.undip.sso.ui.privacy.PrivateText
 import ac.undip.sso.ui.theme.AppCard
 import ac.undip.sso.ui.theme.accentForeground
 import androidx.compose.foundation.background
@@ -210,11 +212,19 @@ private fun DashboardGreeting(profile: SiapProfile) {
             fontWeight = FontWeight.Bold,
             color = accentForeground(),
         )
-        Text(
-            "${profile.prodi} · ${profile.nim}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row {
+            Text(
+                "${profile.prodi} · ",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            PrivateText(
+                profile.nim,
+                PrivateField.Identitas,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
