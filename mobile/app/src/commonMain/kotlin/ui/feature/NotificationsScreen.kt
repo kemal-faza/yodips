@@ -2,9 +2,9 @@ package ac.undip.sso.ui.feature
 
 import ac.undip.sso.core.push.NotificationHistoryStore
 import ac.undip.sso.core.push.StoredNotification
+import ac.undip.sso.ui.common.ListSkeleton
 import ac.undip.sso.ui.theme.AppCard
 import ac.undip.sso.ui.theme.AppElevation
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,25 +46,29 @@ fun NotificationsScreen(
     onBack: () -> Unit,
     onOpenTarget: (String) -> Unit = {},
 ) {
-    var items by remember { mutableStateOf<List<StoredNotification>>(emptyList()) }
+    // null = still reading local history, so the empty state never flashes first.
+    var items by remember { mutableStateOf<List<StoredNotification>?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { items = history.all() }
 
     FeatureScreen("Notifikasi", onBack = onBack, headerAction = {
-        if (items.isNotEmpty()) {
+        if (!items.isNullOrEmpty()) {
             TextButton(onClick = { confirmClear = true }) {
                 Text("Bersihkan")
             }
         }
     }) {
-        if (items.isEmpty()) {
+        val list = items
+        if (list == null) {
+            ListSkeleton()
+        } else if (list.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(
                         Icons.Outlined.Notifications,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.outline,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(56.dp),
                     )
                     Text(
@@ -80,7 +84,7 @@ fun NotificationsScreen(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(items, key = { it.id }) { n ->
+                items(list, key = { it.id }) { n ->
                     NotificationCard(n, onOpen = { onOpenTarget(n.target) })
                 }
             }
@@ -120,11 +124,9 @@ private fun NotificationCard(
     // Hanya notifikasi bertarget yang bisa dibuka; sisanya tetap kartu statis.
     val openable = n.target.isNotBlank()
     AppCard(
-        level = AppElevation.Lifted,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .then(if (openable) Modifier.clickable(onClickLabel = "Buka") { onOpen() } else Modifier),
+        level = if (openable) AppElevation.Lifted else AppElevation.Raised,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = if (openable) onOpen else null,
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text(
@@ -143,7 +145,7 @@ private fun NotificationCard(
                 Text(
                     "Diterima: ${epochToDate(n.receivedAt / 1000)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

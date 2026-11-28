@@ -159,7 +159,7 @@ private fun SubmissionCard(detail: KulonAssignmentDetail) {
     AppCard(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text(
-                "Submission",
+                "Pengumpulan",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = accentForeground(),

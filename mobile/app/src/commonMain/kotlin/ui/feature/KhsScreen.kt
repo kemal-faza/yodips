@@ -25,9 +25,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -143,24 +146,47 @@ private fun semanticNilai(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-                    .then(if (clickable) Modifier.clickable { onOpenNilaiDetail(n) } else Modifier),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(vertical = 2.dp)
+                    // Clip first so the ripple follows the row's rounded shape.
+                    .clip(MaterialTheme.shapes.small)
+                    .then(if (clickable) Modifier.clickable { onOpenNilaiDetail(n) } else Modifier)
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    n.mataKuliah,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 2,
-                )
-                Text(
-                    "${n.nilaiHuruf} · SKS ${formatSks(n.sks)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        n.mataKuliah,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                    )
+                    Text(
+                        "SKS ${formatSks(n.sks)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                GradeBadge(n.nilaiHuruf)
             }
             HorizontalDivider()
         }
+    }
+}
+
+/** Letter grade on a tonal pill so it scans faster than inline text. */
+@Composable
+private fun GradeBadge(grade: String) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Text(
+            grade.ifBlank { "—" },
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
     }
 }

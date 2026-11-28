@@ -7,6 +7,7 @@ import ac.undip.sso.core.network.ApiResult
 import ac.undip.sso.core.network.SiapJadwal
 import ac.undip.sso.core.network.SiapProfile
 import ac.undip.sso.core.network.UpstreamSessionService
+import ac.undip.sso.ui.common.AppPullToRefreshBox
 import ac.undip.sso.ui.common.LoadableData
 import ac.undip.sso.ui.common.REFRESH_COOLDOWN_MS
 import ac.undip.sso.ui.common.StaleSessionState
@@ -16,6 +17,7 @@ import ac.undip.sso.ui.common.SkeletonGroup
 import ac.undip.sso.ui.theme.AppCard
 import ac.undip.sso.ui.theme.AppElevation
 import ac.undip.sso.ui.theme.accentForeground
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -40,7 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -94,11 +96,11 @@ fun DashboardScreen(
         return
     }
 
-    PullToRefreshBox(
+    AppPullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = {
             val now = nowMs()
-            if (now - lastRefreshAt[0] < REFRESH_COOLDOWN_MS) return@PullToRefreshBox
+            if (now - lastRefreshAt[0] < REFRESH_COOLDOWN_MS) return@AppPullToRefreshBox
             lastRefreshAt[0] = now
             isRefreshing = true
             refreshTick++
@@ -227,9 +229,8 @@ private fun nowMinutes(): Pair<Int, Int> {
 
 @Composable
 private fun MenuRow(items: List<MenuSpec>) {
-    // Tinggi seragam: Row diukur setinggi kartu tertinggi (kartu "Mata Kuliah"
-    // wrap 2 baris), lalu tiap kartu fillMaxHeight — sehingga IRS/KHS tidak lebih
-    // pendek dari kartu yang labelnya 2 baris. Konten tetap ikon-kiri + label.
+    // Tinggi seragam: Row diukur setinggi kartu tertinggi (label "Mata Kuliah"
+    // bisa wrap 2 baris), lalu tiap kartu fillMaxHeight.
     Row(
         Modifier
             .fillMaxWidth()
@@ -242,28 +243,36 @@ private fun MenuRow(items: List<MenuSpec>) {
                 level = AppElevation.Lifted,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             ) {
-                Row(
+                Column(
                     Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(spec.icon, contentDescription = spec.label, tint = accentForeground())
+                    IconTile(spec.icon)
                     Text(
                         spec.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        // Nama menu dibiarkan WRAP (maks. 2 baris) — mis. "Mata Kuliah"
-                        // tampil "Mata" / "Kuliah" saat kartu tak cukup lebar untuk satu
-                        // baris penuh, daripada dipaksa satu baris yang keluar kartu.
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
                     )
                 }
             }
         }
+    }
+}
+
+/** Icon on a tonal rounded square: the menu and list accent shape. */
+@Composable
+private fun IconTile(icon: ImageVector) {
+    Box(
+        Modifier
+            .size(40.dp)
+            .background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.small),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -407,6 +416,24 @@ internal fun meetingDateLabel(j: SiapJadwal): String {
     return "$day, ${date.dayOfMonth} ${MONTH_SHORT_ID[date.monthNumber - 1]}"
 }
 
+/** Short weekday ("Sen") on a tertiary tile, leading each upcoming class. */
+@Composable
+private fun DayTile(day: String) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .background(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.shapes.medium),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            day,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+    }
+}
+
 @Composable
 private fun UpcomingClasses(source: List<SiapJadwal>) {
     // Recompute "now" every minute so the section stays current (an ongoing class
@@ -430,21 +457,33 @@ private fun UpcomingClasses(source: List<SiapJadwal>) {
             return@Column
         }
         lessons.forEach { j ->
+            val dateLabel = meetingDateLabel(j)
             AppCard {
-                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    DayTile(dateLabel.substringBefore(',').ifBlank { "—" })
                     Column(Modifier.weight(1f)) {
-                        Text(cleanCourseName(j.matakuliah), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1)
                         Text(
-                            "${meetingDateLabel(j)} · ${formatWaktu(j.waktu)}${cleanRoomName(j.ruang)?.let { " · $it" }.orEmpty()}",
+                            cleanCourseName(j.matakuliah),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "${formatWaktu(j.waktu)}${cleanRoomName(j.ruang)?.let { " · $it" }.orEmpty()}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Text(
+                            dateLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
-                    Text(
-                        meetingDateLabel(j).ifBlank { "—" }.substringBefore(','),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accentForeground(),
-                    )
                 }
             }
             Spacer(Modifier.height(8.dp))

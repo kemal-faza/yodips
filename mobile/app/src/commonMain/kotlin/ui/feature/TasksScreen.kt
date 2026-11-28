@@ -12,6 +12,7 @@ import ac.undip.sso.ui.common.SkeletonBlock
 import ac.undip.sso.ui.common.SkeletonGroup
 import ac.undip.sso.ui.theme.AppCard
 import ac.undip.sso.ui.theme.AppElevation
+import ac.undip.sso.ui.theme.LocalStatusColors
 import ac.undip.sso.ui.theme.accentForeground
 import ac.undip.sso.ui.theme.appCardColors
 import androidx.compose.foundation.horizontalScroll
@@ -228,7 +229,7 @@ private fun emptyTasksMessage(filter: TaskBucket?, searchQuery: String = ""): St
 private fun EmptyTasks(filter: TaskBucket?, searchQuery: String = "") {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Outlined.Inbox, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(56.dp))
+            Icon(Icons.Outlined.Inbox, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(56.dp))
             Text(
                 emptyTasksMessage(filter, searchQuery),
                 style = MaterialTheme.typography.bodyMedium,
@@ -275,7 +276,13 @@ private fun TaskCard(
             }
             Spacer(Modifier.height(6.dp))
             Text(t.course, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Deadline: ${epochToDate(t.duedate)}", style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Deadline: ${epochToDate(t.duedate)}",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = if (bucket == TaskBucket.LATE) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }
@@ -286,7 +293,7 @@ private fun BucketPill(bucket: TaskBucket) {
         when (bucket) {
             TaskBucket.NEED -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
 
-            TaskBucket.DONE -> Color(0xFFE0F2E3) to Color(0xFF1B5E20)
+            TaskBucket.DONE -> LocalStatusColors.current.let { it.successContainer to it.onSuccessContainer }
 
             // Solid error so the pill stays visible on the errorContainer card bg.
             TaskBucket.LATE -> MaterialTheme.colorScheme.error to MaterialTheme.colorScheme.onError
@@ -294,10 +301,10 @@ private fun BucketPill(bucket: TaskBucket) {
     Surface(shape = RoundedCornerShape(50), color = container) {
         Text(
             taskBucketLabel(bucket),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
             color = content,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
 }

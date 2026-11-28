@@ -76,10 +76,10 @@ class KhsScreenUiTest {
         }
 
         compose.waitUntil(timeoutMillis = 5_000) {
-            compose.onAllNodesWithText("A · SKS 3").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("SKS 3").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("A · SKS 3").assertIsDisplayed()
-        compose.onNodeWithText("A · SKS 3").performTouchInput { click() }
+        compose.onNodeWithText("SKS 3").assertIsDisplayed()
+        compose.onNodeWithText("SKS 3").performTouchInput { click() }
 
         compose.runOnIdle { assertNull(openedDetail) }
     }

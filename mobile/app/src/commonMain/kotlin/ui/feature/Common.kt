@@ -10,6 +10,7 @@ import ac.undip.sso.core.network.sksKumulatif
 import ac.undip.sso.nowMs
 import ac.undip.sso.ui.theme.AppCard
 import ac.undip.sso.ui.theme.accentForeground
+import ac.undip.sso.ui.theme.appCardColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -199,6 +201,8 @@ internal fun AcademicStatsContent(
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         AcademicStatCard(
             label = "IPK",
+            container = MaterialTheme.colorScheme.primaryContainer,
+            content = MaterialTheme.colorScheme.onPrimaryContainer,
             value = k?.let { formatIpk(it.ipk) },
             loading = khs == null,
             tag = "academic-stat-ipk",
@@ -206,6 +210,8 @@ internal fun AcademicStatsContent(
         )
         AcademicStatCard(
             label = "SKS Kumulatif",
+            container = MaterialTheme.colorScheme.secondaryContainer,
+            content = MaterialTheme.colorScheme.onSecondaryContainer,
             value = k?.let { formatSks(it.sksKumulatif) },
             loading = khs == null,
             tag = "academic-stat-cumulative-sks",
@@ -213,6 +219,8 @@ internal fun AcademicStatsContent(
         )
         AcademicStatCard(
             label = "SKS Semester",
+            container = MaterialTheme.colorScheme.tertiaryContainer,
+            content = MaterialTheme.colorScheme.onTertiaryContainer,
             value = i?.let { formatSks(it.totalSks) },
             loading = irs == null,
             tag = "academic-stat-semester-sks",
@@ -227,37 +235,41 @@ private fun AcademicStatCard(
     value: String?,
     loading: Boolean,
     tag: String,
+    container: Color,
+    content: Color,
     modifier: Modifier = Modifier,
 ) {
     AppCard(
         modifier = modifier,
+        colors = appCardColors(container),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(
                 label,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = content.copy(alpha = 0.8f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(4.dp))
             if (loading) {
                 Box(
                     Modifier
                         .testTag("$tag-skeleton")
-                        .width(42.dp)
-                        .height(24.dp)
+                        .width(48.dp)
+                        .height(28.dp)
                         .background(
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f),
-                            RoundedCornerShape(6.dp),
+                            content.copy(alpha = 0.14f),
+                            RoundedCornerShape(8.dp),
                         ),
                 )
             } else {
                 Text(
                     value ?: "—",
                     modifier = Modifier.testTag("$tag-value"),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = content,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

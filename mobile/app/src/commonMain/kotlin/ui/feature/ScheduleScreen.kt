@@ -207,9 +207,9 @@ private fun ScheduleSkeleton() {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SkeletonBlock(Modifier.fillMaxWidth().height(352.dp), shape = RoundedCornerShape(12.dp))
+            SkeletonBlock(Modifier.fillMaxWidth().height(352.dp), shape = MaterialTheme.shapes.large)
             repeat(2) {
-                SkeletonBlock(Modifier.fillMaxWidth().height(112.dp), shape = RoundedCornerShape(12.dp))
+                SkeletonBlock(Modifier.fillMaxWidth().height(112.dp), shape = MaterialTheme.shapes.large)
             }
         }
     }
@@ -260,9 +260,8 @@ private fun KomoCalendarCard(
     AppCard(
         level = AppElevation.Lifted,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
     ) {
-        Column(Modifier.padding(10.dp)) {
+        Column(Modifier.padding(12.dp)) {
             // Header: previous arrow · month chip (opens picker) · next arrow
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = {
@@ -354,14 +353,15 @@ private fun DayCell(
 ) {
     // 7 cells per week; each gets an equal share of the row (caller passes weight).
     Box(
-        modifier
-            .height(44.dp)
-            .clickable(enabled = day != null, onClick = onClick),
+        modifier.height(44.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // Clip before clickable so the ripple stays inside the day circle.
         val circleModifier =
             Modifier
-                .size(38.dp)
+                .size(40.dp)
+                .clip(CircleShape)
+                .clickable(enabled = day != null, onClick = onClick)
                 .then(
                     when {
                         isSelected -> Modifier.background(primary, CircleShape)
@@ -390,7 +390,13 @@ private fun DayCell(
                     Modifier
                         .size(5.dp)
                         .clip(CircleShape)
-                        .background(if (hasEvent) primary else surfaceVariant.copy(alpha = 0f)),
+                        .background(
+                            when {
+                                !hasEvent -> surfaceVariant.copy(alpha = 0f)
+                                isSelected -> MaterialTheme.colorScheme.onPrimary
+                                else -> primary
+                            },
+                        ),
                 )
             }
         }

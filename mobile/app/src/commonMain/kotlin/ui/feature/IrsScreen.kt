@@ -9,6 +9,7 @@ import ac.undip.sso.core.network.SiapAbsen
 import ac.undip.sso.core.network.SiapIrsMataKuliah
 import ac.undip.sso.core.network.SiapJadwal
 import ac.undip.sso.core.network.UpstreamSessionService
+import ac.undip.sso.ui.common.AppPullToRefreshBox
 import ac.undip.sso.ui.common.LoadableData
 import ac.undip.sso.ui.common.REFRESH_COOLDOWN_MS
 import ac.undip.sso.ui.common.SkeletonBlock
@@ -25,13 +26,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -114,11 +113,11 @@ fun IrsScreen(
         var isRefreshing by remember { mutableStateOf(false) }
         val lastRefreshAt = remember { arrayOf(0L) }
         val scope = rememberCoroutineScope()
-        PullToRefreshBox(
+        AppPullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = {
                 val now = nowMs()
-                if (now - lastRefreshAt[0] < REFRESH_COOLDOWN_MS) return@PullToRefreshBox
+                if (now - lastRefreshAt[0] < REFRESH_COOLDOWN_MS) return@AppPullToRefreshBox
                 lastRefreshAt[0] = now
                 isRefreshing = true
                 scope.launch {
@@ -153,7 +152,10 @@ fun IrsScreen(
                     val ordinal = semesterOrdinal(profile.angkatan, profile.semesterBerjalan)
                     AppCard(
                         level = AppElevation.Lifted,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
                     ) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
                             Text(
@@ -270,7 +272,7 @@ private fun IrsSemesterSkeleton() {
             Modifier
                 .fillMaxWidth()
                 .height(84.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.large,
         )
     }
 }
@@ -287,14 +289,14 @@ private fun IrsSkeleton() {
                 Modifier
                     .fillMaxWidth()
                     .height(56.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.large,
             )
             repeat(3) {
                 SkeletonBlock(
                     Modifier
                         .fillMaxWidth()
                         .height(118.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.large,
                 )
             }
         }
