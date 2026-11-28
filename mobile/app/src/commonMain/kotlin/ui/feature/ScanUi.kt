@@ -12,7 +12,7 @@ import ac.undip.sso.ui.common.StaleSessionState
 import ac.undip.sso.ui.navigation.LocalAppNavigation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,7 +110,7 @@ internal fun ScanScreen(repo: SsoRepository) {
             load = { repo.sessionStatus(maxAgeMs = SCAN_SESSION_MAX_AGE_MS) },
             loading = {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                    ContainedLoadingIndicator()
                 }
             },
         ) { me ->

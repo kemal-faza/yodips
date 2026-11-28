@@ -22,47 +22,36 @@ import ac.undip.sso.ui.feature.TasksScreen
 import ac.undip.sso.ui.navigation.AppNavigation
 import ac.undip.sso.ui.navigation.LocalAppNavigation
 import ac.undip.sso.ui.navigation.LocalRequireLogin
-import ac.undip.sso.ui.theme.AppElevation
-import ac.undip.sso.ui.theme.Primary
 import ac.undip.sso.ui.theme.ThemeController
-import ac.undip.sso.ui.theme.accentForeground
-import ac.undip.sso.ui.theme.appCastAbove
-import ac.undip.sso.ui.theme.appDepth
-import ac.undip.sso.ui.theme.raisedSurfaceColor
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.SpaceDashboard
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -73,14 +62,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -88,9 +74,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-
-/** 5 destinations matching the design spec ("Dashboard, Tugas, Scan, Jadwal, Profile"). */
-internal const val BottomBarLabelSizeSp = 10
 
 /** Min gap (ms) between two accepted bottom-tab taps. Collapses machine-gun taps
  *  (esp. onto the heavy Scan/QR camera screen) into one navigation per window,
@@ -111,7 +94,7 @@ enum class Tab(
     Tasks("tasks", "Tugas", Icons.Filled.Checklist),
     Scan("scan", "Scan", Icons.Filled.QrCodeScanner),
     Schedule("schedule", "Jadwal", Icons.Filled.DateRange),
-    Profile("profile", "Profile", Icons.Filled.Person),
+    Profile("profile", "Profil", Icons.Filled.Person),
 }
 
 @Composable
@@ -348,12 +331,11 @@ private fun navigate(
     }
 }
 
-/** Horizontal gutter so the outer nav items clear the screen edges. */
-private val BarHorizontalPadding = 12.dp
-
-/** Bottom bar per reference design: 4 icon+label items + a raised round Scan FAB.
- *  The bar's background spans the full viewport width; only the content inside is
- *  inset by [BarHorizontalPadding] so the outer icons clear the screen edges. */
+/**
+ * Bottom bar (M3 Expressive `ShortNavigationBar`): four icon+label tabs and a
+ * prominent Scan action in the centre. The Scan button morphs from a circle to
+ * a rounded square while its tab is open, so it also shows a selected state.
+ */
 @Composable
 fun ShellBottomBar(
     currentRoute: String?,
@@ -373,105 +355,45 @@ fun ShellBottomBar(
             onSelect(route)
         }
     }
-    NavigationBar(
-        // Bar bawah mengambang di atas halaman yang men-scroll: bayangan yang
-        // jatuh ke bawah saja tidak terlihat di dasar layar, jadi ditambah
-        // gradien yang naik ke atas konten.
-        modifier =
-            Modifier
-                .appCastAbove()
-                .appDepth(AppElevation.Lifted),
-        containerColor = raisedSurfaceColor(),
-    ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = BarHorizontalPadding),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Tab.entries.forEach { tab ->
-                if (tab == Tab.Scan) {
-                    // Center slot: raised dark-teal FAB — the big circle. Melebar
-                    // mengikuti lebar slot sampai maksimal 78dp, lalu `aspectRatio`
-                    // mengunci 1:1 supaya lingkarannya selalu bulat (dulu `size(78.dp)`
-                    // mentok ke lebar slot di layar sempit, jadi tampak elips). Karena
-                    // tingginya ikut lebar (bukan `fill*` bebas), tinggi bar tidak
-                    // ikut membengkak. No label (the reference shows only 4 labels).
-                    Box(
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .navigationBarsPadding()
-                                .padding(vertical = 6.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                // Tanpa kabut: bayangan FAB jatuh ke bottom bar
-                                // yang lebih terang, jadi bayangan platform saja
-                                // sudah terbaca — sama seperti di tema terang.
-                                .appDepth(AppElevation.Floating, CircleShape, haze = false)
-                                // `widthIn` DI LUAR `fillMaxWidth`: batas 78dp
-                                // dipasang lebih dulu, baru lebar slot mengisi
-                                // sampai batas itu (urutan terbalik bikin
-                                // `widthIn` tak berefek dan lingkaran ikut
-                                // membesar selebar layar lebar). Lalu dikunci
-                                // 1:1 — dulu `size(78.dp)` mentok ke lebar slot
-                                // di layar sempit (< 78dp), jadi tampak elips.
-                                .widthIn(max = 78.dp)
-                                .fillMaxWidth()
-                                .aspectRatio(1f)
-                                .clip(CircleShape)
-                                // Bola teal: bibir atas menangkap cahaya, bawahnya
-                                // menggelap, jadi bentuknya terbaca sebagai volume.
-                                .background(
-                                    Brush.verticalGradient(listOf(lerp(Primary, Color.White, 0.22f), Primary)),
-                                    CircleShape,
-                                )
-                                .border(6.dp, raisedSurfaceColor(), CircleShape)
-                                .clickable { throttled(tab.route) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.QrCodeScanner,
-                            contentDescription = tab.label,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            // Separuh diameter lingkaran: ikon ikut mengecil saat
-                            // lingkarannya mengecil, jadi sudutnya tidak pernah
-                            // menyentuh bibir lingkaran.
-                            modifier = Modifier.fillMaxSize(0.5f),
-                        )
-                    }
-                }
+    ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Tab.entries.forEach { tab ->
+            val selected = currentRoute == tab.route
+            if (tab == Tab.Scan) {
+                ScanTabButton(selected = selected, label = tab.label) { throttled(tab.route) }
             } else {
-                NavigationBarItem(
-                    selected = currentRoute == tab.route,
+                ShortNavigationBarItem(
+                    selected = selected,
                     onClick = { throttled(tab.route) },
-                    modifier = Modifier.weight(1f),
-                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                    label = {
-                        Text(
-                            tab.label,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = BottomBarLabelSizeSp.sp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    alwaysShowLabel = true,
-                    colors =
-                        NavigationBarItemDefaults.colors(
-                            selectedIconColor = accentForeground(),
-                            selectedTextColor = accentForeground(),
-                            // Indikator tab aktif: sebelumnya `surfaceVariant`, yang
-                            // nyaris sama dengan warna bar-nya sendiri di kedua tema.
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        ),
+                    icon = { Icon(tab.icon, contentDescription = null) },
+                    label = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ScanTabButton(
+    selected: Boolean,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val corner by animateDpAsState(
+        targetValue = if (selected) 16.dp else 28.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+    )
+    Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(corner),
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shadowElevation = 2.dp,
+            modifier = Modifier.size(56.dp).semantics { this.selected = selected },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.QrCodeScanner, contentDescription = label, modifier = Modifier.size(28.dp))
+            }
         }
     }
 }

@@ -15,14 +15,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +33,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +48,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -179,11 +186,11 @@ fun <T> RefreshableLoadableData(
         isRefreshing = false
     }
 
-    PullToRefreshBox(
+    AppPullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = {
             val now = nowMs()
-            if (now - lastRefreshAt[0] < minRefreshIntervalMs) return@PullToRefreshBox
+            if (now - lastRefreshAt[0] < minRefreshIntervalMs) return@AppPullToRefreshBox
             lastRefreshAt[0] = now
             isRefreshing = true
             scope.launch {
@@ -216,6 +223,31 @@ fun <T> RefreshableLoadableData(
             }
         }
     }
+}
+
+/** [PullToRefreshBox] with the Material 3 Expressive loading indicator. */
+@Composable
+fun AppPullToRefreshBox(
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val state = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier,
+        state = state,
+        indicator = {
+            PullToRefreshDefaults.LoadingIndicator(
+                state = state,
+                isRefreshing = isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        },
+        content = content,
+    )
 }
 
 /** Minimum gap between two pull-to-refresh network calls (anti-spam). */
@@ -271,10 +303,25 @@ fun ListSkeleton(
                     Modifier
                         .fillMaxWidth()
                         .height(rowHeight),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                 )
             }
         }
+    }
+}
+
+/** Icon inside a soft tonal circle, shared by the empty and error states. */
+@Composable
+private fun StateIcon(
+    icon: ImageVector,
+    container: Color,
+    content: Color,
+) {
+    Box(
+        Modifier.size(72.dp).background(container, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(36.dp))
     }
 }
 
@@ -285,7 +332,7 @@ private fun EmptyState(
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Outlined.Inbox, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(56.dp))
+            StateIcon(Icons.Outlined.Inbox, MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 message,
                 style = MaterialTheme.typography.bodyMedium,
@@ -311,6 +358,7 @@ private fun ErrorState(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(24.dp),
         ) {
+            StateIcon(Icons.Outlined.ErrorOutline, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
             Text(
                 errorStateTitle(errorType),
                 style = MaterialTheme.typography.titleMedium,
