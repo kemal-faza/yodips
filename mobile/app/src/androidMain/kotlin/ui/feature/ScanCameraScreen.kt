@@ -3,6 +3,7 @@ package ac.undip.sso.ui.feature
 import ac.undip.sso.core.data.SsoRepository
 import ac.undip.sso.core.network.UpstreamSessionService
 import ac.undip.sso.ui.common.StaleSessionState
+import ac.undip.sso.ui.theme.LocalStatusColors
 import android.Manifest
 import android.content.pm.PackageManager
 import android.util.Size
@@ -432,8 +433,9 @@ private fun ScanResultDialog(
     outcome: ScanOutcome,
     onReset: () -> Unit,
 ) {
-    val bg = if (outcome.success) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer
-    val fg = if (outcome.success) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer
+    val status = LocalStatusColors.current
+    val bg = if (outcome.success) status.successContainer else MaterialTheme.colorScheme.errorContainer
+    val fg = if (outcome.success) status.onSuccessContainer else MaterialTheme.colorScheme.onErrorContainer
     AlertDialog(
         onDismissRequest = { /* hold until Scan lagi / explicit action */ },
         icon = {

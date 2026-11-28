@@ -3,7 +3,6 @@ package ac.undip.sso.ui.theme
 import ac.undip.sso.ui.theme.Res // generated accessor (module :app)
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
@@ -24,21 +23,22 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.Font
 
 // ===== Material 3 Expressive color scheme =====
-// Tonal palette generated from the brand seed #01637E (teal). Secondary is a
-// muted teal-grey; tertiary is the Undip gold, used for highlights. Every role
-// is set so nothing falls back to the baseline purple scheme.
+// Brand teal #01637E is the light primary and the dark primaryContainer (as
+// dark text it is only 2.7:1, so the dark primary is a light teal). Secondary
+// is Undip blue, tertiary Undip gold. Every role is set so nothing falls back
+// to the baseline purple scheme. All pairs checked for WCAG AA contrast.
 val Primary = Color(0xFF01637E)
 
 private val LightColors =
     lightColorScheme(
         primary = Primary,
         onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFBDE9F8),
+        primaryContainer = Color(0xFFB8EAFF),
         onPrimaryContainer = Color(0xFF001F29),
-        secondary = Color(0xFF4C626B),
+        secondary = Color(0xFF33618D),
         onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFCFE6F1),
-        onSecondaryContainer = Color(0xFF071E26),
+        secondaryContainer = Color(0xFFD1E4FF),
+        onSecondaryContainer = Color(0xFF001D35),
         tertiary = Color(0xFF7A5900),
         onTertiary = Color(0xFFFFFFFF),
         tertiaryContainer = Color(0xFFFFDEA1),
@@ -63,7 +63,7 @@ private val LightColors =
         surfaceContainerHighest = Color(0xFFDEE3E6),
         inverseSurface = Color(0xFF2C3134),
         inverseOnSurface = Color(0xFFECF1F4),
-        inversePrimary = Color(0xFF87D1EB),
+        inversePrimary = Color(0xFF6CD2F2),
         outline = Color(0xFF70787C),
         outlineVariant = Color(0xFFBFC8CC),
         scrim = Color(0xFF000000),
@@ -71,14 +71,14 @@ private val LightColors =
 
 private val DarkColors =
     darkColorScheme(
-        primary = Color(0xFF87D1EB),
-        onPrimary = Color(0xFF003544),
-        primaryContainer = Color(0xFF004D61),
-        onPrimaryContainer = Color(0xFFBDE9F8),
-        secondary = Color(0xFFB3CAD4),
-        onSecondary = Color(0xFF1E333C),
-        secondaryContainer = Color(0xFF354A53),
-        onSecondaryContainer = Color(0xFFCFE6F1),
+        primary = Color(0xFF6CD2F2),
+        onPrimary = Color(0xFF003545),
+        primaryContainer = Color(0xFF01637E),
+        onPrimaryContainer = Color(0xFFFFFFFF),
+        secondary = Color(0xFFA3C9FC),
+        onSecondary = Color(0xFF003256),
+        secondaryContainer = Color(0xFF174973),
+        onSecondaryContainer = Color(0xFFD1E4FF),
         tertiary = Color(0xFFF6BE48),
         onTertiary = Color(0xFF402D00),
         tertiaryContainer = Color(0xFF5C4300),
@@ -93,7 +93,7 @@ private val DarkColors =
         onSurface = Color(0xFFDEE3E6),
         surfaceVariant = Color(0xFF40484C),
         onSurfaceVariant = Color(0xFFBFC8CC),
-        surfaceTint = Color(0xFF87D1EB),
+        surfaceTint = Color(0xFF6CD2F2),
         surfaceDim = Color(0xFF0F1416),
         surfaceBright = Color(0xFF353A3D),
         surfaceContainerLowest = Color(0xFF0A0F11),
@@ -109,27 +109,42 @@ private val DarkColors =
         scrim = Color(0xFF000000),
     )
 
-/** Status colors the scheme has no role for (task "done", grade A/B). */
+/**
+ * Status colors the scheme has no role for (success: task done, scan OK;
+ * warning: orange, kept apart from the gold tertiary). Error uses the scheme.
+ */
 @Immutable
 data class StatusColors(
     val success: Color,
     val onSuccess: Color,
     val successContainer: Color,
     val onSuccessContainer: Color,
+    val warning: Color,
+    val onWarning: Color,
+    val warningContainer: Color,
+    val onWarningContainer: Color,
 )
 
 private val LightStatus = StatusColors(
-    success = Color(0xFF2E6C35),
+    success = Color(0xFF146C2E),
     onSuccess = Color(0xFFFFFFFF),
-    successContainer = Color(0xFFB0F2AF),
-    onSuccessContainer = Color(0xFF002108),
+    successContainer = Color(0xFFA3F5B0),
+    onSuccessContainer = Color(0xFF002109),
+    warning = Color(0xFF9C4400),
+    onWarning = Color(0xFFFFFFFF),
+    warningContainer = Color(0xFFFFDBCA),
+    onWarningContainer = Color(0xFF341100),
 )
 
 private val DarkStatus = StatusColors(
-    success = Color(0xFF95D595),
-    onSuccess = Color(0xFF00390F),
-    successContainer = Color(0xFF13521F),
-    onSuccessContainer = Color(0xFFB0F2AF),
+    success = Color(0xFF7DDA8F),
+    onSuccess = Color(0xFF00391A),
+    successContainer = Color(0xFF005321),
+    onSuccessContainer = Color(0xFFA3F5B0),
+    warning = Color(0xFFFFB68F),
+    onWarning = Color(0xFF4F1E00),
+    warningContainer = Color(0xFF743300),
+    onWarningContainer = Color(0xFFFFDBCA),
 )
 
 val LocalStatusColors = staticCompositionLocalOf { LightStatus }
@@ -201,19 +216,13 @@ fun isDarkTheme(): Boolean = LocalIsDark.current
 @Composable
 fun accentForeground(): Color = MaterialTheme.colorScheme.primary
 
-/**
- * Wallpaper-based colors where the platform has them (Android 12+); null keeps
- * the brand scheme (older Android, wasm).
- */
-@Composable
-internal expect fun platformDynamicColorScheme(darkTheme: Boolean): ColorScheme?
-
+// Always the brand scheme: wallpaper (dynamic) color would replace the teal.
 @Composable
 fun UndipSSOTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    val colors = platformDynamicColorScheme(darkTheme) ?: if (darkTheme) DarkColors else LightColors
+    val colors = if (darkTheme) DarkColors else LightColors
     CompositionLocalProvider(
         LocalIsDark provides darkTheme,
         LocalStatusColors provides if (darkTheme) DarkStatus else LightStatus,

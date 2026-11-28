@@ -9,6 +9,7 @@ import ac.undip.sso.ui.common.StaleSessionState
 import ac.undip.sso.ui.navigation.LocalAppNavigation
 import ac.undip.sso.ui.theme.AppCard
 import ac.undip.sso.ui.theme.AppElevation
+import ac.undip.sso.ui.theme.LocalStatusColors
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -170,8 +171,10 @@ internal actual fun ScanCamera(repo: SsoRepository) {
                             level = AppElevation.Floating,
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (o.success) MaterialTheme.colorScheme.primaryContainer
+                                containerColor = if (o.success) LocalStatusColors.current.successContainer
                                 else MaterialTheme.colorScheme.errorContainer,
+                                contentColor = if (o.success) LocalStatusColors.current.onSuccessContainer
+                                else MaterialTheme.colorScheme.onErrorContainer,
                             ),
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
