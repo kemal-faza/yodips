@@ -15,23 +15,20 @@ import ac.undip.sso.ui.common.isStaleForService
 import ac.undip.sso.ui.common.SkeletonBlock
 import ac.undip.sso.ui.common.SkeletonGroup
 import ac.undip.sso.ui.theme.AppCard
-import ac.undip.sso.ui.theme.AppElevation
 import ac.undip.sso.ui.theme.accentForeground
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
@@ -41,8 +38,10 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -54,8 +53,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -229,50 +232,60 @@ private fun nowMinutes(): Pair<Int, Int> {
 
 @Composable
 private fun MenuRow(items: List<MenuSpec>) {
-    // Tinggi seragam: Row diukur setinggi kartu tertinggi (label "Mata Kuliah"
-    // bisa wrap 2 baris), lalu tiap kartu fillMaxHeight.
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Max),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        items.forEach { spec ->
-            AppCard(
-                onClick = spec.onClick,
-                level = AppElevation.Lifted,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            ) {
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    IconTile(spec.icon)
-                    Text(
-                        spec.label,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+    // One shortcut panel instead of three identical cards: each entry is a
+    // large Expressive-shaped icon in its own role color, label centered below.
+    val scheme = MaterialTheme.colorScheme
+    val palette = listOf(
+        scheme.primary to scheme.onPrimary,
+        scheme.secondary to scheme.onSecondary,
+        scheme.tertiary to scheme.onTertiary,
+    )
+    AppCard(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+        ) {
+            items.forEachIndexed { i, spec ->
+                val (container, content) = palette[i % palette.size]
+                MenuShortcut(spec, container, content, Modifier.weight(1f))
             }
         }
     }
 }
 
-/** Icon on a tonal rounded square: the menu and list accent shape. */
 @Composable
-private fun IconTile(icon: ImageVector) {
-    Box(
-        Modifier
-            .size(40.dp)
-            .background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.small),
-        contentAlignment = Alignment.Center,
+private fun MenuShortcut(
+    spec: MenuSpec,
+    container: Color,
+    content: Color,
+    modifier: Modifier = Modifier,
+) {
+    val shape = MaterialShapes.Cookie6Sided.toShape()
+    Column(
+        modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(role = Role.Button, onClick = spec.onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
+        Box(
+            Modifier
+                .size(56.dp)
+                .background(container, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(spec.icon, contentDescription = null, tint = content, modifier = Modifier.size(26.dp))
+        }
+        Text(
+            spec.label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
