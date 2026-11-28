@@ -106,6 +106,7 @@ internal actual fun ScanCamera(repo: SsoRepository) {
     }
     var outcome by remember { mutableStateOf<ScanOutcome?>(null) }
     val processing = remember { AtomicBoolean(false) }
+    ScanSuccessHaptic(outcome)
 
     // Lens + zoom live for the whole screen lifetime.
     var useFrontCamera by remember { mutableStateOf(false) }

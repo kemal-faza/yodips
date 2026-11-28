@@ -28,6 +28,7 @@ import kotlin.math.roundToInt
 @Composable
 internal actual fun ScanCamera(repo: SsoRepository) {
     var outcome by remember { mutableStateOf<ScanOutcome?>(null) }
+    ScanSuccessHaptic(outcome)
     var cameraError by remember { mutableStateOf<String?>(null) }
     var scanningBusy by remember { mutableStateOf(false) }
     var region by remember { mutableStateOf<CameraRegion?>(null) }

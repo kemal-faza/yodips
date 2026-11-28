@@ -14,8 +14,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+
+/** Vibrates once when an attendance scan succeeds (camera or gallery). */
+@Composable
+internal fun ScanSuccessHaptic(outcome: ScanOutcome?) {
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(outcome) {
+        if (outcome?.success == true) haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+    }
+}
 
 /**
  * Result of interpreting a presence (absen) attendance response, for surfacing
