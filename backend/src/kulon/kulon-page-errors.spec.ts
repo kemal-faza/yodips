@@ -11,13 +11,14 @@ import { SessionStore } from '../session/session-store';
 
 /** Minimal store stub: page-transport specs never touch the store. */
 const NO_STORE: SessionStore = {
-  get: async () => null,
   getIfGeneration: async () => null,
   replaceIfUnchanged: async () => 'dead',
-  clear: async () => undefined,
   clearIfGeneration: async () => true,
+  listBySub: async () => [],
+  clearAllForSub: async () => 0,
   set: async () => undefined,
   all: async () => [],
+  migrateLegacyKeys: async () => ({ scanned: 0, migrated: 0 }),
 };
 
 type KulonServiceInternals = {

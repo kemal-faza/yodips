@@ -10,6 +10,7 @@ const GEN_B = 'b'.repeat(32);
 function makeCaptured(overrides: Partial<CapturedSession> = {}): CapturedSession {
   return {
     identity: 'U1',
+    clientId: 'client-a',
     ssoCookie: 'ci_session_sso=SSO',
     microsoftCookie: '',
     kulonCookie: 'MoodleSession=A',
