@@ -21,6 +21,8 @@ Two things worth knowing:
   every 30 days.
 - Web: when only the Kulon session has ended and the extension is not installed, the dashboard and Kulon
   pages offer "Login ulang" instead of a "Coba lagi" that could not help.
+- Web: when the whole YoDips session has ended and the extension cannot restore it, every signed-in page shows
+  "Sesi YoDips berakhir" with a working "Login ulang". `/login` used to send these users back to the dashboard.
 
 ## [0.6.6] - 2026-09-20
 

@@ -107,6 +107,9 @@ export const useAuthStore = defineStore('auth', {
     reauthing: false, // full-screen "Memulihkan sesi…" overlay is visible
     reauthPhase: null as 'sso' | 'kulon' | 'siap' | null, // drives MultiStepLoader step
     reauthAttempted: false, // loop guard: once per expiry event, reset on logout
+    // The server rejected this session for good. Kept through logout so the
+    // view never remounts on its way to /login; only a new session clears it.
+    sessionEnded: false,
   }),
   getters: {
     isAuthenticated: (state) => !!state.token,
@@ -312,6 +315,7 @@ export const useAuthStore = defineStore('auth', {
       clearCache();
       useKulonStore().reset();
       resetUpstreamRecoveryState();
+      this.sessionEnded = false;
       this.sessionVersion += 1;
     },
     /** Update the store's JWT after a silent refresh. Called by the axios
@@ -434,6 +438,7 @@ export const useAuthStore = defineStore('auth', {
       // Never re-auth while a logout is in progress: the logout owns the
       // session teardown and must not race an extension re-capture.
       if (sessionLifetime.isLogoutInProgress()) return 'failed';
+      this.sessionEnded = true;
       if (this.reauthAttempted) return 'failed'; // loop guard: once per event
       // Capture the epoch AFTER the entry guards: if a logout begins while the
       // handoff below is in flight, sessionLifetime.begin() bumps it — the check after

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useThemeStore } from '../stores/theme';
 import AppSidebar from '../components/AppSidebar.vue';
+import KulonLoginAlert from '../components/KulonLoginAlert.vue';
 import NotificationPopover from '../components/ui/notification/NotificationPopover.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -125,23 +126,27 @@ const pageTitle = computed(() => {
 
       <!-- Main Content Area -->
       <main class="flex-1 p-4 md:p-6 w-full">
-        <template v-for="service in recoveryServices" :key="service">
-          <div v-if="upstreamRecoveryState[service]" :data-test="`upstream-login-${service}`"
-            class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4"
-            role="status">
-            <div>
-              <p>Sesi {{ service === 'siap' ? 'SIAP' : 'Kulon' }} memerlukan login SSO.</p>
-              <p v-if="recoveryError" class="text-sm text-muted-foreground">{{ recoveryError }}</p>
+        <!-- Nothing below can load or recover without a new login. -->
+        <KulonLoginAlert v-if="auth.sessionEnded && !auth.reauthing" session="YoDips" />
+        <template v-else>
+          <template v-for="service in recoveryServices" :key="service">
+            <div v-if="upstreamRecoveryState[service]" :data-test="`upstream-login-${service}`"
+              class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4"
+              role="status">
+              <div>
+                <p>Sesi {{ service === 'siap' ? 'SIAP' : 'Kulon' }} memerlukan login SSO.</p>
+                <p v-if="recoveryError" class="text-sm text-muted-foreground">{{ recoveryError }}</p>
+              </div>
+              <Button size="sm" :disabled="interactiveRecovery !== null" @click="continueUpstreamLogin(service)">
+                {{ interactiveRecovery === service ? 'Menunggu login…' : 'Lanjutkan login' }}
+              </Button>
             </div>
-            <Button size="sm" :disabled="interactiveRecovery !== null" @click="continueUpstreamLogin(service)">
-              {{ interactiveRecovery === service ? 'Menunggu login…' : 'Lanjutkan login' }}
-            </Button>
-          </div>
+          </template>
+          <!-- Keyed by the auth session version: after a silent reauth recovers a
+               fresh session, the mounted view remounts and re-runs its load with
+               the new token instead of keeping its stale 401 error state. -->
+          <router-view :key="auth.sessionVersion" />
         </template>
-        <!-- Keyed by the auth session version: after a silent reauth recovers a
-             fresh session, the mounted view remounts and re-runs its load with
-             the new token instead of keeping its stale 401 error state. -->
-        <router-view :key="auth.sessionVersion" />
       </main>
     </div>
   </div>
