@@ -32,6 +32,22 @@ const CAS_EXPIRE_LUA = `if redis.call("GET", KEYS[1]) == ARGV[1] then return red
 const CAS_REPLACE_LUA = `if redis.call("GET", KEYS[1]) == ARGV[1] then redis.call("SET", KEYS[1], ARGV[2], "EX", ARGV[3]); return 1 else return 0 end`;
 
 /**
+ * Atomic pre-device key move. Applies only while BOTH the old key and the
+ * target still hold what was read, so a concurrent login, renewal or logout is
+ * never overwritten or undone. Empty ARGV[2] = no target; empty ARGV[3] = the
+ * target is newer, only drop the old key. The old key's PTTL is preserved.
+ */
+const CAS_MIGRATE_LUA = `if redis.call("GET", KEYS[1]) ~= ARGV[1] or (redis.call("GET", KEYS[2]) or "") ~= ARGV[2] then return 0 end
+if ARGV[3] ~= "" then
+  local pttl = redis.call("PTTL", KEYS[1])
+  if pttl > 0 then redis.call("SET", KEYS[2], ARGV[3], "PX", pttl) else redis.call("SET", KEYS[2], ARGV[3], "EX", ARGV[4]) end
+end
+redis.call("DEL", KEYS[1])
+return 1`;
+/** Re-reads after a lost migration compare; the next boot retries the rest. */
+const MIGRATE_ATTEMPTS = 5;
+
+/**
  * Redis-backed SessionStore for production.
  * - Key: `sso:session:{identity}:{clientId}` (one record per device/surface).
  * - Value: envelope `v1:<iv>:<tag>:<ct>` (base64), AES-256-GCM encrypted.
@@ -323,8 +339,9 @@ export class RedisSessionStore extends SessionStore implements OnModuleDestroy {
    *
    * Only single-segment suffixes are old records; already-composite keys are
    * skipped. A newer composite record (greater `capturedAt`) wins, but the old
-   * key is removed either way. The old key's remaining PTTL is preserved with
-   * `SET ... PX`; a missing/expired PTTL falls back to the configured TTL.
+   * key is removed either way. The old key's remaining PTTL is preserved; a key
+   * without one gets the configured TTL. Each move is a compare-and-swap (see
+   * CAS_MIGRATE_LUA).
    * Returns only counts — never log IDs or cookies from here.
    */
   async migrateLegacyKeys(): Promise<{ scanned: number; migrated: number }> {
@@ -344,28 +361,36 @@ export class RedisSessionStore extends SessionStore implements OnModuleDestroy {
         const suffix = key.slice(KEY_PREFIX.length);
         if (suffix.split(':').length !== 1) continue; // already composite
         scanned += 1;
-        const envelope = await this.client.get(key);
-        if (!envelope) continue;
-        const session = this.decrypt(envelope);
-        if (!session) continue;
-        const nextSession: CapturedSession = { ...session, clientId: LEGACY_CLIENT_ID };
-        const nextKey = keyFor(session.identity, LEGACY_CLIENT_ID);
-        const targetEnvelope = await this.client.get(nextKey);
-        const target = targetEnvelope ? this.decrypt(targetEnvelope) : null;
-        if (!target || target.capturedAt <= session.capturedAt) {
-          const pttl = await this.client.pttl(key);
-          const nextEnvelope = this.encrypt(JSON.stringify(nextSession));
-          if (pttl > 0) {
-            await this.client.set(nextKey, nextEnvelope, 'PX', pttl);
-          } else {
-            await this.client.set(nextKey, nextEnvelope, 'EX', this.ttlSeconds());
-          }
-          migrated += 1;
-        }
-        await this.client.del(key);
+        if (await this.migrateLegacyKey(key)) migrated += 1;
       }
     } while (cursor !== '0');
     return { scanned, migrated };
+  }
+
+  /** Move one pre-device record; true when it was copied to the `legacy` key. */
+  private async migrateLegacyKey(key: string): Promise<boolean> {
+    for (let attempt = 0; attempt < MIGRATE_ATTEMPTS; attempt++) {
+      const envelope = await this.client.get(key);
+      const session = envelope ? this.decrypt(envelope) : null;
+      if (!envelope || !session) return false;
+      const nextKey = keyFor(session.identity, LEGACY_CLIENT_ID);
+      const targetEnvelope = await this.client.get(nextKey);
+      const target = targetEnvelope ? this.decrypt(targetEnvelope) : null;
+      const copy = !target || target.capturedAt <= session.capturedAt;
+      const nextSession: CapturedSession = { ...session, clientId: LEGACY_CLIENT_ID };
+      const moved = await this.client.eval(
+        CAS_MIGRATE_LUA,
+        2,
+        key,
+        nextKey,
+        envelope,
+        targetEnvelope ?? '',
+        copy ? this.encrypt(JSON.stringify(nextSession)) : '',
+        this.ttlSeconds(),
+      );
+      if (Number(moved) === 1) return copy;
+    }
+    return false;
   }
 
   async onModuleDestroy(): Promise<void> {
