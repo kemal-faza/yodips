@@ -120,6 +120,16 @@ describe('RedisNotificationStore', () => {
     expect(await s.tryLockCycle()).toBe(true);
   });
 
+  it('flag re-login kedaluwarsa setelah 3 hari', async () => {
+    const f = fakeRedis();
+    const s = new RedisNotificationStore(f.client as any);
+    await s.setReloginFlagged('u1', true);
+    f.advance(3 * 24 * 3600 * 1000);
+    expect(await s.getReloginFlagged('u1')).toBe(true);
+    f.advance(1);
+    expect(await s.getReloginFlagged('u1')).toBe(false);
+  });
+
   it('snapshot kedaluwarsa setelah 14 hari', async () => {
     const f = fakeRedis();
     const s = new RedisNotificationStore(f.client as any, () => f.now);

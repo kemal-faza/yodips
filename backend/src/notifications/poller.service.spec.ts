@@ -46,8 +46,8 @@ const J = (tanggal: string): SiapJadwal => ({
   kode: 'MIK1', hari: 'Senin', matakuliah: 'PM', ruang: 'A301', waktu: '09:40', sks: 3, tanggal,
 });
 
-function makeFakes() {
-  const store = new InMemoryNotificationStore(() => NOW);
+function makeFakes(now: () => number = () => NOW) {
+  const store = new InMemoryNotificationStore(now);
   // Background poller owns no JWT: withFirstLive resolves a per-device ref from
   // this store, then the poller calls the token-facing, ref-scoped APIs.
   const sessionStore = {
@@ -139,6 +139,46 @@ describe('NotificationsPoller.runCycle', () => {
 
     await f.poller.runCycle(NOW);
     expect(f.sent).toHaveLength(1);
+  });
+
+  it('Kulon tetap mati -> diingatkan lagi setelah 3 hari, tidak sebelumnya', async () => {
+    const CYCLE_MS = 15 * 60_000;
+    let now = NOW;
+    const f = makeFakes(() => now);
+    f.kulon.getAllAssignments = () =>
+      Promise.reject(new StaleUpstreamError('Kulon', 'redirect-loop'));
+    await f.store.addDeviceToken('u1', 'tok');
+
+    const remindedAt: number[] = [];
+    for (; now <= NOW + 7 * 24 * 3600_000; now += CYCLE_MS) {
+      const before = f.sent.length;
+      await f.poller.runCycle(now);
+      if (f.sent.length > before) remindedAt.push(now - NOW);
+    }
+
+    // Penanda habis TEPAT 3 hari setelah push, jadi siklus berikutnya mengirim.
+    const every = 3 * 24 * 3600_000 + CYCLE_MS;
+    expect(remindedAt).toEqual([0, every, 2 * every]);
+    expect(f.sent.every((s) => s.title === 'Sesi berakhir')).toBe(true);
+  });
+
+  it('login ulang lalu mati lagi -> langsung diingatkan, tidak menunggu 3 hari', async () => {
+    const f = makeFakes();
+    const dead = () =>
+      Promise.reject(new StaleUpstreamError('Kulon', 'redirect-loop'));
+    await f.store.addDeviceToken('u1', 'tok');
+    f.kulon.getAllAssignments = dead;
+    await f.poller.runCycle(NOW);
+
+    f.kulon.getAllAssignments = () => Promise.resolve([]);
+    await f.poller.runCycle(NOW);
+    f.kulon.getAllAssignments = dead;
+    await f.poller.runCycle(NOW);
+
+    expect(f.sent.map((s) => s.title)).toEqual([
+      'Sesi berakhir',
+      'Sesi berakhir',
+    ]);
   });
 
   it('sesi pulih -> flag direset', async () => {

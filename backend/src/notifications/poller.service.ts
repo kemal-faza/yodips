@@ -201,7 +201,7 @@ export class NotificationsPoller implements OnApplicationBootstrap {
 
     // Sesi valid -> episode expired usai; reset agar episode BERIKUTNYA boleh
     // push lagi. A still-stale slice keeps the flag set — it is what dedupes
-    // the re-login push to once per episode.
+    // the re-login push to once per RELOGIN_TTL_MS.
     if (!failure || !isStaleUpstreamError(failure)) {
       if (await this.store.getReloginFlagged(sub)) {
         await this.store.setReloginFlagged(sub, false);
@@ -304,7 +304,7 @@ export class NotificationsPoller implements OnApplicationBootstrap {
     }
   }
 
-  /** Push "sesi berakhir" maksimal sekali per episode expired. */
+  /** Push "sesi berakhir" sekali per RELOGIN_TTL_MS; flag tidak diperpanjang per siklus. */
   private async sendReloginOnce(
     sub: string,
     summary: CycleSummary,

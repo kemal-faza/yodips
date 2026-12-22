@@ -3,7 +3,8 @@ export type SentKind = 'deadline' | 'reschedule';
 
 export const SNAPSHOT_TTL_MS = 14 * 24 * 3600 * 1000;
 export const SENT_TTL_MS = 14 * 24 * 3600 * 1000;
-export const RELOGIN_TTL_MS = 30 * 24 * 3600 * 1000;
+/** Jeda pengingat login ulang: push berulang tiap flag ini habis selama sesi mati. */
+export const RELOGIN_TTL_MS = 3 * 24 * 3600 * 1000;
 export const LOCK_TTL_S = 900;
 /** Maks subscription web push per user (default cap saat caller tidak override). */
 export const MAX_WEB_SUBSCRIPTIONS = 8;

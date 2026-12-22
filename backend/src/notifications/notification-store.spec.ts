@@ -54,7 +54,7 @@ describe('InMemoryNotificationStore', () => {
     expect(await s.getSentKeys('u1', 'deadline')).toEqual([]);
   });
 
-  it('flag re-login: set/clear + TTL 30 hari', async () => {
+  it('flag re-login: set/clear + TTL 3 hari', async () => {
     const s = make();
     expect(await s.getReloginFlagged('u1')).toBe(false);
     await s.setReloginFlagged('u1', true);
@@ -63,7 +63,9 @@ describe('InMemoryNotificationStore', () => {
     expect(await s.getReloginFlagged('u1')).toBe(false);
 
     await s.setReloginFlagged('u1', true);
-    tick(31 * 24 * 3600 * 1000);
+    tick(3 * 24 * 3600 * 1000);
+    expect(await s.getReloginFlagged('u1')).toBe(true);
+    tick(1);
     expect(await s.getReloginFlagged('u1')).toBe(false);
   });
 
