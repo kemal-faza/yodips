@@ -9,6 +9,7 @@ import {
 } from '../api/client';
 import { isCacheStaleError } from '../api/cache';
 import { describeError } from '../lib/error-copy';
+import { isKulonSessionEnded, useKulonSession } from './useKulonSession';
 import type { Assignment, Course, SiapIrs, SiapJadwal, SiapKhs, SiapProfile } from '../types';
 
 export interface SiapSource { profile: SiapProfile | null; khs: SiapKhs | null; irs: SiapIrs | null; jadwal: SiapJadwal[]; }
@@ -23,6 +24,7 @@ const ALL_SLICES: readonly SliceName[] = [
 export function useDashboard() {
   const siap = ref<SiapSource>({ profile: null, khs: null, irs: null, jadwal: [] });
   const kulon = ref<KulonSource>({ courses: [], assignments: [] });
+  const kulonSession = useKulonSession();
 
   // Keep the slow profile/KHS requests separate from the dynamic dashboard
   // requests so each section can render as soon as its own data settles.
@@ -56,7 +58,9 @@ export function useDashboard() {
       // A logout/session wipe crossing this request is a typed cancellation,
       // not a user-facing upstream error.
       if (!isCacheStaleError(error) && slice !== 'jadwal') {
-        sliceErrors[slice] = describeError(error, { fallback });
+        sliceErrors[slice] = isKulonSessionEnded(error)
+          ? kulonSession.extract(error)
+          : describeError(error, { fallback });
       }
     } finally {
       pending[source] -= 1;
@@ -65,6 +69,7 @@ export function useDashboard() {
 
   function resetErrors(slices: readonly SliceName[]): void {
     for (const slice of slices) sliceErrors[slice] = null;
+    kulonSession.clear();
   }
 
   function loadSlices(slices: readonly SliceName[]): Promise<void> {
@@ -90,5 +95,5 @@ export function useDashboard() {
 
   onMounted(() => { void load(); });
 
-  return { profileLoading, khsLoading, siapLoading, siapError, siap, kulonLoading, kulonError, kulon, load };
+  return { profileLoading, khsLoading, siapLoading, siapError, siap, kulonLoading, kulonError, kulonLoginRequired: kulonSession.loginRequired, kulon, load };
 }

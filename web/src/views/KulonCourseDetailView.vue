@@ -5,6 +5,7 @@ import { useKulonStore } from '../stores/kulon';
 import { useKulonSession } from '../composables/useKulonSession';
 import { isCacheStaleError } from '../api/cache';
 import DetailPanel from '../components/DetailPanel.vue';
+import KulonLoginAlert from '../components/KulonLoginAlert.vue';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -25,7 +26,7 @@ import type { CourseContentItem, Assignment, CourseSection, KulonCourseContent }
 const route = useRoute();
 const router = useRouter();
 const store = useKulonStore();
-const { sessionExpired, error, recovering, extract, relogin, clear } = useKulonSession();
+const { sessionExpired, loginRequired, error, recovering, extract, relogin, clear } = useKulonSession();
 
 const loading = ref(false);
 const selected = ref<Assignment | null>(null);
@@ -266,6 +267,8 @@ load();
     <div v-if="loading" class="space-y-3">
       <Skeleton v-for="i in 4" :key="i" class="h-16 rounded-lg" />
     </div>
+
+    <KulonLoginAlert v-else-if="loginRequired" />
 
     <!-- Session Expired Alert -->
     <Alert v-else-if="sessionExpired" class="border-gold/40 bg-gold/20 p-6 text-center">

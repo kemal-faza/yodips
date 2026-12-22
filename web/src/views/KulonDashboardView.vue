@@ -6,6 +6,7 @@ import AssignmentCard from '../components/AssignmentCard.vue';
 import DetailPanel from '../components/DetailPanel.vue';
 import PaginationBar from '../components/PaginationBar.vue';
 import { Input } from '@/components/ui/input';
+import KulonLoginAlert from '../components/KulonLoginAlert.vue';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -16,7 +17,7 @@ import type { Assignment } from '../types';
 const PAGE_SIZE = 20;
 
 const store = useKulonStore();
-const { sessionExpired, error, recovering, extract, relogin, clear } = useKulonSession();
+const { sessionExpired, loginRequired, error, recovering, extract, relogin, clear } = useKulonSession();
 
 const search = ref('');
 const page = ref(1);
@@ -144,6 +145,8 @@ load();
     <div v-if="loading" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <Skeleton v-for="i in 6" :key="i" class="h-16 rounded-lg" />
     </div>
+
+    <KulonLoginAlert v-else-if="loginRequired" />
 
     <!-- Session Expired Alert -->
     <Alert v-else-if="sessionExpired" class="mt-4 gap-2 border-gold/40 bg-gold/20 p-6 text-center">

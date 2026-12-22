@@ -4,12 +4,14 @@ import MarkdownIt from 'markdown-it';
 import { useMediaQuery } from '@vueuse/core';
 import { X } from '@lucide/vue';
 import { getAssignmentDetail } from '../api/client';
+import { useKulonSession } from '../composables/useKulonSession';
 import type { Assignment, AssignmentDetail } from '../types';
 import { assignmentDisplayStatus } from '../utils/assignment';
 import { formatDateTime } from '../utils/date';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import KulonLoginAlert from './KulonLoginAlert.vue';
 import StatusBadge from './StatusBadge.vue';
 
 const props = defineProps<{ assignment: Assignment | null; open: boolean }>();
@@ -21,6 +23,7 @@ const side = computed(() => (isDesktop.value ? 'right' : 'bottom'));
 const detail = ref<AssignmentDetail | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
+const { loginRequired, extract, clear } = useKulonSession();
 
 const md = new MarkdownIt({ html: false, linkify: false });
 const renderedDescriptionHtml = computed(() =>
@@ -79,11 +82,13 @@ async function load() {
   if (!asg?.courseModuleId) return;
   loading.value = true;
   error.value = null;
+  clear();
   const assignmentId = asg.assignmentId ?? asg.id;
   try {
     detail.value = await getAssignmentDetail(assignmentId, asg.courseModuleId);
   } catch (e) {
     detail.value = null;
+    extract(e);
     const statusCode = (e as { response?: { status?: number } })?.response?.status;
     if (statusCode === 401 || statusCode === 403) {
       error.value = 'Session Kulon kedaluwarsa. Silakan login ulang lewat kartu di dashboard.';
@@ -165,6 +170,8 @@ watch(
             <div v-if="loading" class="flex justify-center py-10" data-test="loading">
               <span class="size-6 animate-spin rounded-full border-2 border-gold border-t-transparent" />
             </div>
+
+            <KulonLoginAlert v-else-if="loginRequired" />
 
             <div v-else-if="error" class="py-8 text-center">
               <p class="text-sm font-semibold text-danger">{{ error }}</p>
