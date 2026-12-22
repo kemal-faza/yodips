@@ -83,6 +83,10 @@ These are the traps that cost real time. Please read the ones for the subproject
 - `@UseGuards(X)` on a controller needs `.overrideGuard(X)` in the test, not just a provider mock.
 - Specs using `@nestjs/testing` with class-validator need `import 'reflect-metadata'` on the first line.
 - **Keep parsing pure.** HTML/JSON parsers live in `kulon/kulon-parse.ts` and `siap/siap-parse.ts` with no fetch or Nest dependencies. That is what makes them cheap to test — keep new parsing logic there.
+- **Random tests** (`*.property.spec.ts`, using `fast-check`) sit next to the ordinary example tests, which stay the default. They are required when you change sessions, pairing, a date parser, or notifications, and are not used for other modules.
+  - Import `fc` from `backend/test/fast-check.ts`. Keep the model simpler than the code it checks.
+  - A failure prints its seed. Replay it with `FC_SEED=<seed> npx jest <file>`.
+  - Every bug a random test finds also gets an ordinary example test.
 - Fixtures under `backend/test/fixtures/` are gitignored (they hold personal data). Some SIAP specs expect you to have copied them locally; a missing fixture is not a bug in your change.
 
 **Web**
