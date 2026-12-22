@@ -44,7 +44,7 @@ const topFour = computed(() =>
       <Skeleton v-for="i in 4" :key="i" class="h-24 rounded-lg" />
     </div>
     <div v-else-if="!hasKulon" class="rounded-lg bg-card p-6 text-center text-sm text-muted-foreground surface-raised">
-      Belum ada session Kulon — silakan login ulang via SSO.
+      Data tugas belum tersedia.
     </div>
     <div v-else-if="topFour.length === 0" class="rounded-lg bg-card p-6 text-center text-sm text-muted-foreground surface-raised">
       Tidak ada tugas yang perlu dikerjakan.

@@ -5,6 +5,7 @@ import { useKulonStore } from '../stores/kulon';
 import { useKulonSession } from '../composables/useKulonSession';
 import { groupCoursesBySemester, semesterProgress } from '../utils/kulon';
 import CourseCard from '../components/CourseCard.vue';
+import KulonLoginAlert from '../components/KulonLoginAlert.vue';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -12,7 +13,7 @@ import { ChevronDown, ChevronRight } from '@lucide/vue';
 
 const store = useKulonStore();
 const router = useRouter();
-const { sessionExpired, error, recovering, extract, relogin, clear } = useKulonSession();
+const { sessionExpired, loginRequired, error, recovering, extract, relogin, clear } = useKulonSession();
 const loading = ref(false);
 const pastExpanded = ref(false);
 
@@ -49,6 +50,8 @@ load();
     <div v-if="loading" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <Skeleton v-for="i in 6" :key="i" class="h-28 rounded-lg" />
     </div>
+
+    <KulonLoginAlert v-else-if="loginRequired" />
 
     <Alert v-else-if="sessionExpired" class="border-gold/40 bg-gold/20 p-6 text-center">
       <AlertDescription class="font-semibold text-foreground">Sesi Kulon belum pulih</AlertDescription>

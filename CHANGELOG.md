@@ -17,6 +17,10 @@ Two things worth knowing:
 - Android: gallery QR photos are retried at smaller sizes when the full-resolution
   detector pass finds nothing (a 2160×3840 photo of a screen can defeat ML Kit),
   and a failed read now shows a message instead of leaving the screen silent.
+- Notifications: the "Sesi berakhir" push repeats every 3 days while a session stays dead, instead of
+  every 30 days.
+- Web: when only the Kulon session has ended and the extension is not installed, the dashboard and Kulon
+  pages offer "Login ulang" instead of a "Coba lagi" that could not help.
 
 ## [0.6.6] - 2026-09-20
 

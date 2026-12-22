@@ -126,8 +126,9 @@ apiClient.interceptors.response.use(
               emitReauthRequested();
             }
           }
-          // Network/5xx: keep the token; server down != dead session.
-          return Promise.reject(error);
+          // Network/5xx: keep the token; server down != dead session, so callers
+          // must see the outage instead of the 401.
+          return Promise.reject(refreshStatus === 401 ? error : refreshErr);
         }
         // Logout may have started (and possibly FULLY ended) while the refresh
         // was in flight: discard the minted token — never rewrite sso_token,
@@ -160,6 +161,8 @@ apiClient.interceptors.response.use(
                 sessionLifetime.isCurrent(epochAtEntry)) {
               return apiClient.request({ ...error.config, _retried: true });
             }
+            // The JWT is alive: tell views only this upstream session ended.
+            error.staleService = service;
           }
           return Promise.reject(error);
         }

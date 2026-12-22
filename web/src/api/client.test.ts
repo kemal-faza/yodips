@@ -147,6 +147,34 @@ describe('api client', () => {
     expect(localStorage.getItem('sso_token')).toBe('new-jwt'); // refreshed, kept
   });
 
+  it('marks a proven-stale Kulon 401, but not a 401 whose refresh said the session is dead', async () => {
+    const kulon401 = () => ({
+      response: { status: 401, data: {} },
+      config: { method: 'get', url: '/api/kulon/assignments/all' },
+    });
+    await vi.resetModules();
+    await import('./client');
+    mockRequest.mockResolvedValueOnce({ data: { accessToken: 'new-jwt' } });
+    await expect(responseHandlers.onRejected!(kulon401())).rejects.toMatchObject({ staleService: 'kulon' });
+
+    mockRequest.mockRejectedValueOnce({ response: { status: 401, data: { code: 'SESSION_DEAD' } } });
+    await expect(responseHandlers.onRejected!(kulon401())).rejects.not.toHaveProperty('staleService');
+  });
+
+  it('a Kulon 401 whose refresh fails with 5xx/network surfaces that outage, not an ended session', async () => {
+    localStorage.setItem('sso_token', 'keep-me');
+    const outage = { response: { status: 503, data: {} } };
+    mockRequest.mockRejectedValueOnce(outage);
+    await vi.resetModules();
+    await import('./client');
+    await expect(responseHandlers.onRejected!({
+      response: { status: 401, data: {} },
+      config: { method: 'get', url: '/api/kulon/assignments/all' },
+    })).rejects.toBe(outage);
+    expect(localStorage.getItem('sso_token')).toBe('keep-me');
+    expect(recoverUpstreamMock).not.toHaveBeenCalled();
+  });
+
   it('retries a Kulon GET once after successful in-place recovery', async () => {
     localStorage.setItem('sso_token', 'old-jwt');
     recoverUpstreamMock.mockResolvedValueOnce('recovered');

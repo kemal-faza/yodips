@@ -13,6 +13,7 @@ import {
 } from '../utils/dashboard';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import KulonLoginAlert from '../components/KulonLoginAlert.vue';
 import DashboardHeader from '../components/DashboardHeader.vue';
 import DashboardStats from '../components/DashboardStats.vue';
 import AcademicChartsAsync from '../components/AcademicChartsAsync.vue';
@@ -80,7 +81,8 @@ function go(view: 'kulon') {
       </AlertDescription>
     </Alert>
 
-    <Alert v-if="d.kulonError.value" variant="destructive" class="bg-danger/10 p-4">
+    <KulonLoginAlert v-if="d.kulonLoginRequired.value" />
+    <Alert v-else-if="d.kulonError.value" variant="destructive" class="bg-danger/10 p-4">
       <AlertTitle>Data tugas (Kulon)</AlertTitle>
       <AlertDescription class="flex items-center justify-between gap-3">
         <span>{{ d.kulonError.value }}</span>
