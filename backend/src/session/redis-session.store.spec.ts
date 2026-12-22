@@ -909,5 +909,93 @@ describe('RedisSessionStore', () => {
       ).rejects.toThrow('Invalid session renewal replacement');
       await expect(s.getIfGeneration(refFor(expected))).resolves.toEqual(expected);
     });
+
+    describe('compare lost to a write of the SAME generation', () => {
+      const TTL_S = 60;
+      const original = makeSession('u', 'MoodleSession=OLD', GEN_A);
+      const renewed = { ...original, kulonCookie: 'MoodleSession=RENEWED' };
+      const relogin = makeSession('u', 'MoodleSession=NEW-LOGIN', GEN_B);
+      let fake: ReturnType<typeof makeStatefulClient>;
+      let s: RedisSessionStore;
+
+      beforeEach(async () => {
+        fake = makeStatefulClient();
+        s = new RedisSessionStore(fake as unknown as Redis, TTL_S * 1000, 'test-enc-key');
+        await s.set(original);
+      });
+
+      it('getIfGeneration returns the renewed session and slides its TTL', async () => {
+        fake.onGetHook = () => {
+          void s.set(renewed);
+          fake.expiries.set(KEY_U, 1);
+        };
+        await expect(s.getIfGeneration(refFor(original))).resolves.toEqual(renewed);
+        expect(fake.expiries.get(KEY_U)).toBe(TTL_S);
+      });
+
+      it('clearIfGeneration removes the renewed session and leaves another device alone', async () => {
+        const other = makeSession('u', 'MoodleSession=OTHER', GEN_B, CLIENT_B);
+        await s.set(other);
+        fake.onGetHook = () => { void s.set(renewed); };
+        await expect(s.clearIfGeneration(refFor(original))).resolves.toBe(true);
+        expect(fake.kv.has(KEY_U)).toBe(false);
+        await expect(s.getIfGeneration(refFor(other))).resolves.toEqual(other);
+      });
+
+      it('two overlapping clearIfGeneration calls both report true', async () => {
+        await expect(
+          Promise.all([s.clearIfGeneration(refFor(original)), s.clearIfGeneration(refFor(original))]),
+        ).resolves.toEqual([true, true]);
+        expect(fake.kv.has(KEY_U)).toBe(false);
+      });
+
+      it('two overlapping clearIfGeneration calls on a corrupt envelope both report true', async () => {
+        fake.kv.set(KEY_U, 'corrupt');
+        await expect(
+          Promise.all([s.clearIfGeneration(refFor(original)), s.clearIfGeneration(refFor(original))]),
+        ).resolves.toEqual([true, true]);
+      });
+
+      it('replaceIfUnchanged reports dead after a logout and does not revive the session', async () => {
+        fake.onGetHook = () => { void fake.del(KEY_U); };
+        await expect(s.replaceIfUnchanged(refFor(original), original, renewed)).resolves.toBe('dead');
+        expect(fake.kv.has(KEY_U)).toBe(false);
+      });
+
+      it.each([
+        ['clearIfGeneration', false, () => s.clearIfGeneration(refFor(original))],
+        ['getIfGeneration', null, () => s.getIfGeneration(refFor(original))],
+      ])('%s never touches a login that lands during the retry', async (_name, outcome, call) => {
+        fake.onGetHook = () => {
+          void s.set(renewed);
+          fake.onGetHook = () => {
+            void s.set(relogin);
+            fake.expiries.set(KEY_U, 1);
+          };
+        };
+        await expect(call()).resolves.toBe(outcome);
+        expect(fake.expiries.get(KEY_U)).toBe(1);
+        await expect(s.getIfGeneration(refFor(relogin))).resolves.toEqual(relogin);
+      });
+
+      it.each([
+        ['clearIfGeneration', false, () => s.clearIfGeneration(refFor(original))],
+        ['getIfGeneration', null, () => s.getIfGeneration(refFor(original))],
+      ])('%s gives up without claiming success when every attempt is outrun', async (_name, outcome, call) => {
+        let reads = 0;
+        const renewAgain = () => {
+          reads += 1;
+          void s.set({ ...original, kulonCookie: `MoodleSession=${reads}` });
+          fake.onGetHook = renewAgain;
+        };
+        fake.onGetHook = renewAgain;
+        await expect(call()).resolves.toBe(outcome);
+        expect(reads).toBe(5);
+        fake.onGetHook = null;
+        await expect(s.getIfGeneration(refFor(original))).resolves.toMatchObject({
+          kulonCookie: 'MoodleSession=5',
+        });
+      });
+    });
   });
 });

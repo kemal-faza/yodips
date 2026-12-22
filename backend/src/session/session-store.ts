@@ -63,11 +63,13 @@ export abstract class SessionStore {
    * Atomic compare-and-clear: delete the record for `ref.sub` + `ref.clientId`
    * ONLY if its live `sessionGeneration` exactly equals `ref.sessionGeneration`.
    * - No record (or already-expired/absolute-dead record) → true (idempotent ok).
-   * - Generation mismatch, or the CAS lost to a newer record → false (caller
-   *   maps to SESSION_DEAD and must NEVER clear the newer session).
+   * - Generation mismatch → false (caller maps to SESSION_DEAD and must NEVER
+   *   clear the newer session). Redis also returns false when it could not
+   *   confirm the clear, so true always means no session of this generation.
    * InMemory performs check+delete synchronously (no await between them, so no
    * interleaving). Redis reads the envelope, checks the decrypted generation,
-   * then Lua-compare-and-DELs the exact raw envelope read (false if changed).
+   * then Lua-compare-and-DELs the exact raw envelope read (if it changed, it
+   * re-reads and decides again, a bounded number of times).
    */
   abstract clearIfGeneration(ref: SessionRef): Promise<boolean>;
   /** Every live record owned by `sub` (one per device). */
