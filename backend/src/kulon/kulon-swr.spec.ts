@@ -8,13 +8,14 @@ import { SessionStore } from '../session/session-store';
 
 /** Minimal store stub: only the getContext seam path reads the store here. */
 const NO_STORE: SessionStore = {
-  get: async () => null,
   getIfGeneration: async () => null,
   replaceIfUnchanged: async () => 'dead',
-  clear: async () => undefined,
   clearIfGeneration: async () => true,
+  listBySub: async () => [],
+  clearAllForSub: async () => 0,
   set: async () => undefined,
   all: async () => [],
+  migrateLegacyKeys: async () => ({ scanned: 0, migrated: 0 }),
 };
 
 type CacheMock = {
@@ -64,7 +65,7 @@ function makeCache(): CacheMock {
 }
 
 const TEST_GEN = 'a'.repeat(32);
-const ref = (sub: string) => ({ sub, sessionGeneration: TEST_GEN });
+const ref = (sub: string) => ({ sub, clientId: 'client-a', sessionGeneration: TEST_GEN });
 
 function makeUpstream(): UpstreamMock {
   const canned = { cookie: 'cookie', sesskey: 'sesskey' };

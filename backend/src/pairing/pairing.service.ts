@@ -1,8 +1,9 @@
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { ERROR_CODES } from '../common/error-codes';
 import { SessionRef, SessionStore } from '../session/session-store';
-import { isSessionGeneration } from '../session/session-contract';
+import { isSessionGeneration, LEGACY_CLIENT_ID } from '../session/session-contract';
 import { readLiveSession, sessionDead } from '../session/live-session';
 import { generatePairingCode, hashPairingCode, normalizePairingCode } from './pairing-code';
 import { PairingStore } from './pairing-store';
@@ -12,6 +13,21 @@ const DEFAULT_PAIRING_TTL_MS = 600_000; // 10 menit
 /** Device-specific copy for a dead/replaced session on the pairing consume path. */
 const PAIRING_DEAD_MESSAGE =
   'Sesi di perangkat lama sudah berakhir. Login ulang di sana, lalu minta kode baru';
+
+/**
+ * Pairing only shares one `legacy` session. A per-device copy would outlive the
+ * source's logout or re-login and restart its absolute lifetime, so anyone
+ * holding a stolen token could keep a session alive.
+ */
+function pairingClientIdUnsupported(): HttpException {
+  return new HttpException(
+    {
+      message: 'Pairing dengan clientId belum didukung',
+      code: ERROR_CODES.PAIRING_CLIENT_ID_UNSUPPORTED,
+    },
+    HttpStatus.BAD_REQUEST,
+  );
+}
 
 @Injectable()
 export class PairingService {
@@ -27,6 +43,7 @@ export class PairingService {
   async requestPairing(
     ref: SessionRef,
   ): Promise<{ code: string; qrUrl: string; expiresAt: number }> {
+    if (ref.clientId !== LEGACY_CLIENT_ID) throw pairingClientIdUnsupported();
     // Generation-qualified: the issuing JWT's exact generation is re-validated
     // against the LIVE record (TOCTOU-safe) and bound into the pairing record.
     const session = await readLiveSession(this.sessionStore, ref);
@@ -49,7 +66,10 @@ export class PairingService {
 
   async consume(
     codeRaw: string,
+    clientId?: unknown,
   ): Promise<{ accessToken: string; hasKulon: boolean; hasSiap: boolean }> {
+    // Before the store consume: a rejected request must not burn the code.
+    if (clientId !== undefined) throw pairingClientIdUnsupported();
     const code = normalizePairingCode(codeRaw ?? '');
     const outcome =
       code.length > 0
@@ -76,6 +96,7 @@ export class PairingService {
     const session = issuedGeneration
       ? await readLiveSession(this.sessionStore, {
           sub: outcome.record.sub,
+          clientId: LEGACY_CLIENT_ID,
           sessionGeneration: issuedGeneration,
         })
       : null;
@@ -83,12 +104,13 @@ export class PairingService {
       // Dead/absent (including a legacy record with no issuance binding) OR a
       // replacement (re-login) between request and consume: the issuing
       // generation is no longer live. Never re-bind to the replacement.
-      this.logger.warn(`Pairing consumed for dead/replaced session ${outcome.record.sub}`);
+      this.logger.warn('Pairing consumed for dead/replaced session');
       throw sessionDead({ message: PAIRING_DEAD_MESSAGE, status: HttpStatus.CONFLICT });
     }
     // via='pair' → AuthService.me() tidak mensyaratkan ssoCookie (lihat me()).
     const accessToken = await this.jwt.signAsync({
       sub: outcome.record.sub,
+      clientId: LEGACY_CLIENT_ID,
       via: 'pair',
       sessionGeneration: session.sessionGeneration,
     });

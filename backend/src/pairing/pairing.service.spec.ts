@@ -2,7 +2,8 @@ import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { SessionStore } from '../session/session-store';
+import { SessionStore, type SessionRef } from '../session/session-store';
+import { LEGACY_CLIENT_ID } from '../session/session-contract';
 import { PairingStore } from './pairing-store';
 import { InMemoryPairingStore } from './pairing-store';
 import { PairingService } from './pairing.service';
@@ -20,9 +21,13 @@ describe('PairingService', () => {
     sessionGeneration: GEN,
     ...over,
   });
-  const refFor = (sub: string, generation: string = GEN) => ({ sub, sessionGeneration: generation });
+  const refFor = (sub: string, generation: string = GEN) => ({
+    sub,
+    clientId: LEGACY_CLIENT_ID,
+    sessionGeneration: generation,
+  });
   const config = {
-    get: jest.fn((key: string) =>
+    get: jest.fn((key: string): unknown =>
       key === 'FRONTEND_BASE_URL' ? 'https://app.example' : undefined,
     ),
   };
@@ -38,11 +43,10 @@ describe('PairingService', () => {
         {
           provide: SessionStore,
           useValue: {
-            get: (sub: string) => Promise.resolve(sessionStore.get(sub) ?? null),
-            getIfGeneration: (sub: string, generation: string) => {
+            getIfGeneration: ({ sub, clientId, sessionGeneration }: SessionRef) => {
               const rec = sessionStore.get(sub) ?? null;
-              if (!rec) return Promise.resolve(null);
-              if (rec.sessionGeneration !== generation) return Promise.resolve(null);
+              if (!rec || clientId !== LEGACY_CLIENT_ID) return Promise.resolve(null);
+              if (rec.sessionGeneration !== sessionGeneration) return Promise.resolve(null);
               return Promise.resolve(rec);
             },
           },
@@ -91,6 +95,7 @@ describe('PairingService', () => {
     const res = await service.consume(messy);
     expect(jwt.signAsync).toHaveBeenCalledWith({
       sub: 'NIM1',
+      clientId: LEGACY_CLIENT_ID,
       via: 'pair',
       sessionGeneration: gen,
     });
@@ -174,6 +179,30 @@ describe('PairingService', () => {
       status: 409,
       response: { code: 'SESSION_DEAD' },
     });
+  });
+
+  it.each(['pair-client', LEGACY_CLIENT_ID, 'x', '', null, 1])(
+    'consume dengan clientId %p ditolak 400 tanpa membakar kode',
+    async (clientId) => {
+      sessionStore.set('NIM1', liveSession());
+      const { code } = await service.requestPairing(refFor('NIM1'));
+      await expect(service.consume(code, clientId)).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'PAIRING_CLIENT_ID_UNSUPPORTED' },
+      });
+      await expect(service.consume(code)).resolves.toMatchObject({ accessToken: 'jwt-pair' });
+    },
+  );
+
+  it('requestPairing dari sesi non-legacy ditolak 400 tanpa membuat kode', async () => {
+    const spySet = jest.spyOn(pairingStore, 'set');
+    await expect(
+      service.requestPairing({ ...refFor('NIM1'), clientId: 'web-client-1' }),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'PAIRING_CLIENT_ID_UNSUPPORTED' },
+    });
+    expect(spySet).not.toHaveBeenCalled();
   });
 
   describe('statusFor (polling web: pending/consumed/invalid)', () => {

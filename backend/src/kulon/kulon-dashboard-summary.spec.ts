@@ -9,17 +9,19 @@ import { swrWindow } from '../cache/cache-policy';
 const GENERATION = 'a'.repeat(32);
 const ref = (sub = 'u1', sessionGeneration = GENERATION) => ({
   sub,
+  clientId: 'client-a',
   sessionGeneration,
 });
 
 const NO_STORE: SessionStore = {
-  get: async () => null,
   getIfGeneration: async () => null,
   replaceIfUnchanged: async () => 'dead',
-  clear: async () => undefined,
   clearIfGeneration: async () => true,
+  listBySub: async () => [],
+  clearAllForSub: async () => 0,
   set: async () => undefined,
   all: async () => [],
+  migrateLegacyKeys: async () => ({ scanned: 0, migrated: 0 }),
 };
 
 function makeUpstream(overrides: Record<string, unknown> = {}) {
