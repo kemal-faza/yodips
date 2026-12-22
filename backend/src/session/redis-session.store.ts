@@ -7,6 +7,13 @@ import { evaluateRecord } from './session-record-policy';
 
 const KEY_PREFIX = 'sso:session:';
 const SCAN_BATCH = 100;
+/**
+ * Reads per qualified call when the envelope compare keeps losing. A lost
+ * compare only means the envelope changed: a cookie renewal rewrites it under
+ * the SAME generation, so the call must decide again on the current record.
+ * Five outlasts one keep-alive cycle (three writes) plus a user renewal.
+ */
+const CAS_ATTEMPTS = 5;
 
 /** Composite storage key: one record per user AND device/surface. */
 function keyFor(identity: string, clientId: string): string {
@@ -23,8 +30,8 @@ const CAS_DELETE_LUA = `if redis.call("GET", KEYS[1]) == ARGV[1] then return red
 /**
  * Atomic compare-and-expire: EXPIRE only if the current value still equals
  * the exact envelope read earlier. Returns 1 when slid, 0 when replaced.
- * A stale qualified read (A) that loses this CAS to a B-replacement returns
- * null and never slides B's TTL.
+ * A stale qualified read (A) that loses this CAS to a B-replacement never
+ * slides B's TTL.
  */
 const CAS_EXPIRE_LUA = `if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("EXPIRE", KEYS[1], ARGV[2]) else return 0 end`;
 
@@ -89,27 +96,26 @@ export class RedisSessionStore extends SessionStore implements OnModuleDestroy {
   /**
    * Atomic compare-and-clear on the exact device record. Reads the envelope,
    * enforces the absolute cap BEFORE the generation compare (an absolute-dead
-   * record is CAS-cleaned and reports true when the cleanup wins / no live
-   * record remains, false when the CAS lost to a newer replacement),
-   * then Lua-CAS-DELs the exact raw envelope.
-   * No record → true; generation mismatch or CAS lost → false.
+   * record is CAS-cleaned like a live match), then Lua-CAS-DELs the exact raw
+   * envelope. A lost CAS re-reads and decides again.
+   * No record → true; generation mismatch → false; attempts exhausted → false,
+   * because the session may still be live and logout must not claim success.
    */
-  async clearIfGeneration(ref: SessionRef): Promise<boolean> {
+  async clearIfGeneration(ref: SessionRef, attempts = CAS_ATTEMPTS): Promise<boolean> {
     const key = keyFor(ref.sub, ref.clientId);
     const envelope = await this.client.get(key);
     if (!envelope) return true;
     const session = this.decrypt(envelope);
     if (!session) {
       // Corrupt/tampered envelope: attempt to remove exactly that envelope so a
-      // newer valid replacement (if any) is never touched. Deleted → true
-      // (idempotent); changed → false (newer record wins → SESSION_DEAD).
+      // newer valid replacement (if any) is never touched.
       const deleted = await this.casDeleteIfEqual(key, envelope);
-      return deleted === 1;
+      if (deleted === 1) return true;
+      return attempts > 1 ? this.clearIfGeneration(ref, attempts - 1) : false;
     }
     // Shared policy: absolute-dead BEFORE the generation compare (parity with
-    // InMemory). A dead record is cleaned via the exact-envelope CAS. A won
-    // CAS (or no live record) → true; a lost CAS (B-replacement landed) →
-    // false so the caller maps to SESSION_DEAD and never clears B.
+    // InMemory). A dead record is cleaned via the exact-envelope CAS. After a
+    // lost CAS the re-read sees a B-replacement as a mismatch and never clears B.
     const decision = evaluateRecord({ session }, Date.now(), {
       ttlMs: this.ttlMs,
       absoluteMs: this.absoluteMs,
@@ -121,7 +127,8 @@ export class RedisSessionStore extends SessionStore implements OnModuleDestroy {
       case 'live':
       case 'absolute-dead': {
         const deleted = await this.casDeleteIfEqual(key, envelope);
-        return deleted === 1;
+        if (deleted === 1) return true;
+        return attempts > 1 ? this.clearIfGeneration(ref, attempts - 1) : false;
       }
       case 'absent':
       case 'expired':
@@ -137,10 +144,14 @@ export class RedisSessionStore extends SessionStore implements OnModuleDestroy {
    * on decrypt failure (exact-envelope CAS-cleanup, null either way) or
    * generation mismatch (no slide, no delete), and EXPIRE-slides only on an
    * exact live match — via the Lua compare-and-expire of the exact envelope
-   * read, so a B-replacement between GET and slide loses the CAS (null, B
-   * untouched).
+   * read. A lost CAS re-reads and decides again: a same-generation renewal
+   * returns the renewed session, a B-replacement is null with B untouched.
+   * Attempts exhausted → null (never return a snapshot known to be stale).
    */
-  async getIfGeneration(ref: SessionRef): Promise<CapturedSession | null> {
+  async getIfGeneration(
+    ref: SessionRef,
+    attempts = CAS_ATTEMPTS,
+  ): Promise<CapturedSession | null> {
     const key = keyFor(ref.sub, ref.clientId);
     const envelope = await this.client.get(key);
     if (!envelope) return null;
@@ -164,14 +175,20 @@ export class RedisSessionStore extends SessionStore implements OnModuleDestroy {
       return null;
     }
     const slid = await this.casExpireIfEqual(key, envelope, this.ttlSeconds());
-    if (slid !== 1) return null;
-    return session;
+    if (slid === 1) return session;
+    return attempts > 1 ? this.getIfGeneration(ref, attempts - 1) : null;
   }
 
+  /**
+   * Replace the exact snapshot the caller read. A lost CAS re-reads and decides
+   * again: record gone → `dead`, any newer update → `conflict`. Attempts
+   * exhausted → `conflict`.
+   */
   async replaceIfUnchanged(
     ref: SessionRef,
     expected: CapturedSession,
     replacement: CapturedSession,
+    attempts = CAS_ATTEMPTS,
   ): Promise<'updated' | 'conflict' | 'dead'> {
     const key = keyFor(ref.sub, ref.clientId);
     const envelope = await this.client.get(key);
@@ -204,7 +221,10 @@ export class RedisSessionStore extends SessionStore implements OnModuleDestroy {
       nextEnvelope,
       this.ttlSeconds(),
     );
-    return replaced === 1 ? 'updated' : 'conflict';
+    if (replaced === 1) return 'updated';
+    return attempts > 1
+      ? this.replaceIfUnchanged(ref, expected, replacement, attempts - 1)
+      : 'conflict';
   }
 
   private async casExpireIfEqual(key: string, expectedEnvelope: string, ttlSeconds: number): Promise<number> {
