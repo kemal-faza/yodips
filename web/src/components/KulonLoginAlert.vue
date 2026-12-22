@@ -5,12 +5,20 @@ import { useAuthStore } from '../stores/auth';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
+withDefaults(defineProps<{ session?: 'Kulon' | 'YoDips' }>(), { session: 'Kulon' });
+
 const auth = useAuthStore();
 const router = useRouter();
 const leaving = ref(false);
 
 /** Logout first: /login redirects a signed-in user back to the dashboard. */
 async function login() {
+  // The dead token was already wiped, so a different one is a newer login from another tab.
+  const storedToken = localStorage.getItem('sso_token');
+  if (auth.sessionEnded && storedToken && storedToken !== auth.token) {
+    auth.finishHandoff(storedToken);
+    return;
+  }
   leaving.value = true;
   await auth.logout();
   await router.push('/login');
@@ -19,9 +27,9 @@ async function login() {
 
 <template>
   <Alert class="gap-2 border-gold/40 bg-gold/20 p-6 text-center" data-test="kulon-login-alert">
-    <AlertTitle class="font-semibold text-foreground">Sesi Kulon berakhir</AlertTitle>
+    <AlertTitle class="font-semibold text-foreground">Sesi {{ session }} berakhir</AlertTitle>
     <AlertDescription class="text-sm text-muted-foreground">
-      Login ulang untuk memuat tugas dan mata kuliah.
+      Login ulang untuk {{ session === 'Kulon' ? 'memuat tugas dan mata kuliah' : 'melanjutkan' }}.
     </AlertDescription>
     <Button class="mt-4 justify-self-center cursor-pointer" :disabled="leaving" @click="login">
       {{ leaving ? 'Mengalihkan…' : 'Login ulang' }}
