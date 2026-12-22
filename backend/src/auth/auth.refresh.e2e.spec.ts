@@ -7,6 +7,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { JwtService } from '@nestjs/jwt';
 import { AppModule } from '../app.module';
+import { configureHttp } from '../http/configure-http';
 import { KulonService } from '../kulon/kulon.service';
 import { SiapService } from '../siap/siap.service';
 import { SessionStore } from '../session/session-store';
@@ -43,6 +44,7 @@ describe('AuthModule refresh E2E (temporary)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    configureHttp(app, 0);
     await app.init();
     jwt = app.get(JwtService);
   });
@@ -343,5 +345,52 @@ describe('AuthModule refresh E2E (temporary)', () => {
       .get('/api/auth/me')
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
+  });
+
+  describe('pairing with a stolen access token', () => {
+    const post = (path: string, token?: string, body?: object) => {
+      const req = request(app.getHttpServer()).post(`/api/auth/${path}`);
+      if (token) req.set('Authorization', `Bearer ${token}`);
+      return req.send(body);
+    };
+    const login = async (clientId?: string): Promise<string> =>
+      (
+        await post('session/handoff', undefined, { kulonCookie: 'MoodleSession=PAIR', clientId }).expect(201)
+      ).body.accessToken;
+    const me = (token: string) =>
+      request(app.getHttpServer()).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+    const sessions = () => app.get(SessionStore).listBySub(NIM);
+
+    beforeEach(() => app.get(SessionStore).clearAllForSub(NIM));
+
+    it.each(['logout', 're-login'])(
+      'cannot create a session that survives the owner %s or restarts its lifetime',
+      async (ending) => {
+        const owner = await login();
+        const before = await sessions();
+        const { code } = (await post('pair/request', owner).expect(201)).body;
+
+        const rejected = await post('pair/consume', undefined, { code, clientId: 'stolen-device' });
+        expect(rejected.status).toBe(400);
+        expect(rejected.body.code).toBe('PAIRING_CLIENT_ID_UNSUPPORTED');
+
+        // The same code still works without a clientId, on the shared session.
+        const paired = (await post('pair/consume', undefined, { code }).expect(201)).body.accessToken;
+        expect(await sessions()).toEqual(before);
+        await me(paired).expect(200);
+        await me(owner).expect(200);
+
+        if (ending === 'logout') await post('logout', owner).expect(201);
+        else await login();
+        await me(paired).expect(401);
+        await post('refresh', paired).expect(401);
+      },
+    );
+
+    it('is refused for a session that already has its own clientId', async () => {
+      const res = await post('pair/request', await login('web-client-1'));
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('PAIRING_CLIENT_ID_UNSUPPORTED');
+    });
   });
 });

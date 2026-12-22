@@ -194,6 +194,112 @@ describe('parseSectionProgress', () => {
       { isPast: false },
     )).toBe(0);
   });
+
+  describe('year inference (titles carry no year)', () => {
+    const DAY = 86_400_000;
+    const MONTHS = [
+      'January', 'February', 'March', 'April', 'May', 'June', 'July',
+      'August', 'September', 'October', 'November', 'December',
+    ];
+    const title = (ms: number) =>
+      `${new Date(ms).getUTCDate()} ${MONTHS[new Date(ms).getUTCMonth()]}`;
+    const weekly = (start: number, weeks: number) =>
+      Array.from({ length: weeks }, (_, w) =>
+        section(`P${w + 1}`, `${title(start + w * 7 * DAY)} - ${title(start + (w * 7 + 6) * DAY)}`),
+      );
+    /** An instant given as a WIB wall clock, independent of the server zone. */
+    const wib = (y: number, month: number, d: number, h = 12, min = 0) =>
+      new Date(Date.UTC(y, month - 1, d, h - 7, min));
+
+    const ganjil = weekly(Date.UTC(2026, 8, 7), 18); // 7 Sep 2026 - 10 Jan 2027
+    const genap = weekly(Date.UTC(2027, 1, 8), 20); // 8 Feb - 27 Jun 2027
+
+    it.each([
+      ['before the first meeting', wib(2026, 8, 20), 0],
+      ['on the first day', wib(2026, 9, 7), 0],
+      ['after the first week', wib(2026, 9, 14), 6],
+      ['on 31 December', wib(2026, 12, 31), 89],
+      ['on 1 January', wib(2027, 1, 1), 89],
+      ['on the last day', wib(2027, 1, 10), 94],
+      ['the day after the last meeting', wib(2027, 1, 11), 100],
+      ['a month after the last meeting', wib(2027, 2, 10), 100],
+    ])('Ganjil September-January: %s', (_when, at, expected) => {
+      expect(parseSectionProgress(ganjil, at)).toBe(expected);
+    });
+
+    it.each([
+      ['opened on 1 January, before it starts', wib(2027, 1, 1), 0],
+      ['on the first day', wib(2027, 2, 8), 0],
+      ['halfway', wib(2027, 4, 19), 50],
+      ['the day after the last meeting', wib(2027, 6, 28), 100],
+      ['still in progress in November', wib(2027, 11, 15), 100],
+    ])('Genap February-June: %s', (_when, at, expected) => {
+      expect(parseSectionProgress(genap, at)).toBe(expected);
+    });
+
+    it('never falls while a semester runs over New Year', () => {
+      const values = Array.from({ length: 150 }, (_, d) =>
+        parseSectionProgress(ganjil, new Date(wib(2026, 9, 7).getTime() + d * DAY))!,
+      );
+      expect(values).toEqual([...values].sort((a, b) => a - b));
+    });
+
+    it('keeps a semester that ended in December at 100 in January', () => {
+      expect(parseSectionProgress(weekly(Date.UTC(2026, 7, 24), 16), wib(2027, 1, 5))).toBe(100);
+    });
+
+    it.each([
+      ['28 December - 3 January', wib(2026, 12, 31), 0],
+      ['28 December - 3 January', wib(2027, 1, 3), 0],
+      ['28 December - 3 January', wib(2027, 1, 4), 100],
+      ['1 September - 31 January', wib(2026, 9, 10), 0],
+      ['1 September - 31 January', wib(2027, 2, 1), 100],
+      ['1 February - 31 August', wib(2027, 3, 1), 0],
+    ])('single range %s at %s -> %d', (range, at, expected) => {
+      expect(parseSectionProgress([section('P1', range)], at)).toBe(expected);
+    });
+
+    it('does not depend on section order, and skips undated sections', () => {
+      const shuffled = [
+        section('General'),
+        ...ganjil.filter((_, i) => i % 2 === 1).reverse(),
+        section('Materi Umum'),
+        section('Rusak', '1 Xxx - 7 Xxx'),
+        ...ganjil.filter((_, i) => i % 2 === 0),
+      ];
+      expect(parseSectionProgress(shuffled, wib(2027, 1, 1))).toBe(89);
+      expect(parseSectionProgress(shuffled, wib(2026, 9, 7))).toBe(0);
+    });
+
+    it('handles overlapping and repeated ranges', () => {
+      const sections = [
+        section('P1', '7 September - 20 September'),
+        section('P1b', '7 September - 20 September'),
+        section('P2', '14 September - 27 September'),
+        section('P3', '4 January - 10 January'),
+      ];
+      expect(parseSectionProgress(sections, wib(2026, 9, 21))).toBe(50);
+      expect(parseSectionProgress(sections, wib(2027, 1, 1))).toBe(75);
+    });
+
+    it('counts 29 February as a day of its own', () => {
+      const leap = [section('P1', '23 February - 29 February')];
+      expect(parseSectionProgress(leap, wib(2028, 2, 29))).toBe(0);
+      expect(parseSectionProgress(leap, wib(2028, 3, 1))).toBe(100);
+    });
+
+    it('returns undefined when no range is parseable, and 100 for a past course', () => {
+      expect(parseSectionProgress([section('P1', '1 Xxx - 7 Xxx')], wib(2027, 1, 1))).toBeUndefined();
+      expect(parseSectionProgress(genap, wib(2027, 1, 1), { isPast: true })).toBe(100);
+    });
+
+    it('ends a section at midnight WIB, whatever the server zone', () => {
+      const one = [section('P1', '9 February - 15 February')];
+      expect(parseSectionProgress(one, wib(2026, 2, 15, 23, 59))).toBe(0);
+      // 16 Feb 00:00 WIB is still 15 Feb 17:00 on a UTC server.
+      expect(parseSectionProgress(one, wib(2026, 2, 16, 0, 0))).toBe(100);
+    });
+  });
 });
 
 describe('mapCourseStateJson', () => {

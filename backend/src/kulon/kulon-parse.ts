@@ -114,9 +114,8 @@ export function extractCourseCode(shortname: string, fullname: string): string {
 
 const DATE_RANGE_RE = /^\d{1,2}\s+[A-Za-z]+\s*-\s*\d{1,2}\s+[A-Za-z]+$/;
 
-// Matches the END date of a Kulon date-range string, e.g. "15 February" from
-// "9 February - 15 February".
-const RANGE_END_RE = /^\d{1,2}\s+[A-Za-z]+\s*-\s*(\d{1,2})\s+([A-Za-z]+)$/;
+// Captures both dates of a Kulon date-range string, e.g. "9 February - 15 February".
+const RANGE_RE = /^(\d{1,2})\s+([A-Za-z]+)\s*-\s*(\d{1,2})\s+([A-Za-z]+)$/;
 
 // Moodle file-group codes (theme icon path `f/<type>`) -> our FileType.
 const MOODLE_FILE_GROUP: Record<string, KulonFileType> = {
@@ -193,48 +192,74 @@ const MONTH_INDEX: Record<string, number> = {
   december: 11,
 };
 
+const DAY_MS = 86_400_000;
+/** Kulon shows every date in WIB (UTC+7, no DST). */
+const WIB_OFFSET_MS = 7 * 3_600_000;
+
+/** Days in the leap reference year, so 29 February keeps a day of its own. */
+const YEAR_DAYS = 366;
+/** A course this close to its first section has not started yet; further away it is over. */
+const NOT_STARTED_DAYS = 60;
+
+const dayOfYear = (month: number, day: number) =>
+  Date.UTC(2000, month, day) / DAY_MS;
+
+/** Days from one calendar day forward to the next occurrence of another. */
+const daysUntil = (from: number, to: number) =>
+  (to - from + YEAR_DAYS) % YEAR_DAYS;
+
 /**
- * Progress percentage = share of DATED course sections whose end date has already
- * passed. Only sections carrying a parseable `dateRange` count toward both the
- * numerator and denominator (General/titled-only sections are ignored). Year is
- * inferred from `now`: a section counts as ended if its end date is in the past in
- * either the current or the next calendar year (covers a semester that started last
- * year and ended this winter). Returns undefined when there is nothing to measure.
+ * Progress percentage = share of DATED course sections whose last day is over in
+ * WIB. Sections without a parseable `dateRange` are ignored; undefined when there
+ * is nothing to measure.
  *
- * For a PAST (completed) course, every dated section has already ended regardless of
- * month — the year-inference above only holds for the current semester, where a
- * section whose end-month is still ahead of `now` is legitimately "not ended yet".
- * Pass `{ isPast: true }` so a completed course reports 100%.
+ * Kulon titles carry no year, so dates are compared as positions within the course
+ * instead: the course starts at the section from which all others fit in the
+ * shortest span. That holds for any section order and across New Year, as long as
+ * no gap inside the course is longer than the break after it.
+ *
+ * Outside that span the titles cannot tell "finished" from "not started yet": the
+ * NOT_STARTED_DAYS before the first section count as not started, the rest as over.
+ *
+ * Pass `{ isPast: true }` for a completed course: it reports 100%.
  */
 export function parseSectionProgress(
   sections: KulonSection[],
   now: Date = new Date(),
   opts: { isPast?: boolean } = {},
 ): number | undefined {
-  const ended = sections.filter(
-    (s): s is KulonSection & { dateRange: string } => !!s.dateRange,
-  );
-  if (ended.length === 0) return undefined;
+  const dated = sections.filter((s) => !!s.dateRange);
+  if (dated.length === 0) return undefined;
   if (opts.isPast) return 100;
 
-  let past = 0;
-  let parseable = 0;
-  for (const s of ended) {
-    const m = s.dateRange.match(RANGE_END_RE);
+  const ranges: { start: number; length: number }[] = [];
+  for (const s of dated) {
+    const m = s.dateRange?.match(RANGE_RE);
     if (!m) continue;
-    const month = MONTH_INDEX[m[2].toLowerCase()];
-    if (month === undefined) continue;
-    parseable += 1;
-    const day = Number(m[1]);
-    const endOfDay = (year: number) =>
-      new Date(year, month, day, 23, 59, 59, 999);
-    const isEnded =
-      endOfDay(now.getFullYear()).getTime() < now.getTime() ||
-      endOfDay(now.getFullYear() + 1).getTime() < now.getTime();
-    if (isEnded) past += 1;
+    const startMonth = MONTH_INDEX[m[2].toLowerCase()];
+    const endMonth = MONTH_INDEX[m[4].toLowerCase()];
+    if (startMonth === undefined || endMonth === undefined) continue;
+    const start = dayOfYear(startMonth, Number(m[1]));
+    const end = dayOfYear(endMonth, Number(m[3]));
+    ranges.push({ start, length: daysUntil(start, end) });
   }
-  if (parseable === 0) return undefined;
-  return Math.round((past / parseable) * 100);
+  if (ranges.length === 0) return undefined;
+
+  // Day on which each section ends, counted from the given course start.
+  const endsFrom = (start: number) =>
+    ranges.map((r) => daysUntil(start, r.start) + r.length);
+  const [course] = ranges
+    .map((r) => ({ start: r.start, span: Math.max(...endsFrom(r.start)) }))
+    .sort((a, b) => a.span - b.span);
+
+  const wibNow = new Date(now.getTime() + WIB_OFFSET_MS);
+  const today = daysUntil(
+    course.start,
+    dayOfYear(wibNow.getUTCMonth(), wibNow.getUTCDate()),
+  );
+  if (today > course.span && YEAR_DAYS - today <= NOT_STARTED_DAYS) return 0;
+  const over = endsFrom(course.start).filter((end) => end < today).length;
+  return Math.round((over / ranges.length) * 100);
 }
 
 /**
@@ -489,7 +514,7 @@ export function parseMoodleDate(text: string): number | null {
   // hour < 0 / > 24 across day boundaries correctly.
   return Math.floor(
     (Date.UTC(Number(m[3]), month, Number(m[1]), hour, minute) -
-      7 * 3_600_000) /
+      WIB_OFFSET_MS) /
       1000,
   );
 }

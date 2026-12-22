@@ -14,7 +14,6 @@ const mockClient = {
   eval: jest.fn(),
   scan: jest.fn(),
   mget: jest.fn(),
-  pttl: jest.fn(),
   pipeline: jest.fn(),
   quit: jest.fn(),
 };
@@ -246,96 +245,120 @@ describe('RedisSessionStore', () => {
     expect(mockClient.del).toHaveBeenNthCalledWith(2, keyFor('NIM'), keyFor('NIM', CLIENT_B));
   });
 
-  it('migrates a legacy per-NIM key to <sub>:legacy with clientId legacy and preserves PTTL', async () => {
-    mockClient.set.mockResolvedValue('OK');
+  describe('migrateLegacyKeys()', () => {
+    const NIM = '24060121130000';
+    const OLD_KEY = `sso:session:${NIM}`;
+    const NEW_KEY = `${OLD_KEY}:${LEGACY_CLIENT_ID}`;
     const legacy: CapturedSession = {
-      ...makeSession('24060121130000', 'MoodleSession=LEG', 'c'.repeat(32), LEGACY_CLIENT_ID),
-    };
-    await store.set(legacy);
-    const legacyEnvelope = mockClient.set.mock.calls[0][1];
-    const oldKey = 'sso:session:24060121130000';
-    const newKey = `sso:session:24060121130000:${LEGACY_CLIENT_ID}`;
-
-    mockClient.scan.mockResolvedValue([
-      '0',
-      [oldKey, keyFor('24060121130000', CLIENT_A)], // composite key must be skipped
-    ]);
-    mockClient.get.mockImplementation(async (key: string) =>
-      key === oldKey ? legacyEnvelope : null,
-    );
-    mockClient.pttl.mockResolvedValue(4321);
-
-    await expect(store.migrateLegacyKeys()).resolves.toEqual({ scanned: 1, migrated: 1 });
-    expect(mockClient.pttl).toHaveBeenCalledWith(oldKey);
-    expect(mockClient.set).toHaveBeenLastCalledWith(
-      newKey,
-      expect.stringMatching(/^v1:/),
-      'PX',
-      4321,
-    );
-    expect(mockClient.del).toHaveBeenCalledWith(oldKey);
-
-    // The migrated envelope carries clientId legacy and remains readable.
-    const migratedEnvelope = mockClient.set.mock.calls[mockClient.set.mock.calls.length - 1][1];
-    mockClient.get.mockResolvedValue(migratedEnvelope);
-    mockClient.eval.mockResolvedValue(1);
-    await expect(store.getIfGeneration(refFor(legacy))).resolves.toEqual(legacy);
-  });
-
-  it('migrateLegacyKeys() ignores already-composite keys', async () => {
-    mockClient.scan.mockResolvedValue(['0', [keyFor('NIM')]]);
-    await expect(store.migrateLegacyKeys()).resolves.toEqual({ scanned: 0, migrated: 0 });
-    expect(mockClient.get).not.toHaveBeenCalled();
-    expect(mockClient.pttl).not.toHaveBeenCalled();
-  });
-
-  it('migrateLegacyKeys() falls back to the configured TTL when PTTL is absent', async () => {
-    mockClient.set.mockResolvedValue('OK');
-    const legacy = makeSession('24060121130000', 'MoodleSession=LEG', GEN_A, LEGACY_CLIENT_ID);
-    await store.set(legacy);
-    const legacyEnvelope = mockClient.set.mock.calls[0][1];
-    const oldKey = 'sso:session:24060121130000';
-    const newKey = `sso:session:24060121130000:${LEGACY_CLIENT_ID}`;
-    mockClient.scan.mockResolvedValue(['0', [oldKey]]);
-    mockClient.get.mockImplementation(async (key: string) =>
-      key === oldKey ? legacyEnvelope : null,
-    );
-    mockClient.pttl.mockResolvedValue(-1);
-    mockClient.del.mockResolvedValue(1);
-
-    await expect(store.migrateLegacyKeys()).resolves.toEqual({ scanned: 1, migrated: 1 });
-    expect(mockClient.set).toHaveBeenLastCalledWith(
-      newKey,
-      expect.stringMatching(/^v1:/),
-      'EX',
-      1,
-    );
-  });
-
-  it('migrateLegacyKeys() keeps a newer composite record and still removes the old key', async () => {
-    const legacy = {
-      ...makeSession('24060121130000', 'MoodleSession=OLD', GEN_A, LEGACY_CLIENT_ID),
+      ...makeSession(NIM, 'MoodleSession=LEG', GEN_A, LEGACY_CLIENT_ID),
       capturedAt: 1_000,
     };
-    const newer = { ...legacy, capturedAt: 2_000 };
-    mockClient.set.mockResolvedValue('OK');
-    await store.set(legacy);
-    const legacyEnvelope = mockClient.set.mock.calls[0][1];
-    await store.set(newer);
-    const newerEnvelope = mockClient.set.mock.calls[1][1];
-    const oldKey = 'sso:session:24060121130000';
+    const relogin: CapturedSession = {
+      ...legacy,
+      kulonCookie: 'MoodleSession=NEW',
+      capturedAt: 2_000,
+      sessionGeneration: GEN_B,
+    };
+    const kv = new Map<string, string>();
+    const pttls = new Map<string, number>();
+    /** Runs once, right after `key` was read: another process writing mid-migration. */
+    let afterGet: { key: string; run: () => void } | null;
 
-    mockClient.scan.mockResolvedValue(['0', [oldKey]]);
-    mockClient.get.mockImplementation(async (key: string) => {
-      if (key === oldKey) return legacyEnvelope;
-      if (key === `sso:session:24060121130000:${LEGACY_CLIENT_ID}`) return newerEnvelope;
-      return null;
+    /** An envelope as the pre-device code wrote it (no clientId). */
+    const seal = async (session: CapturedSession, withClientId = false) => {
+      const { clientId, ...rest } = session;
+      await store.set((withClientId ? { ...rest, clientId } : rest) as CapturedSession);
+      return mockClient.set.mock.calls.at(-1)![1] as string;
+    };
+
+    beforeEach(() => {
+      kv.clear();
+      pttls.clear();
+      afterGet = null;
+      mockClient.set.mockResolvedValue('OK');
+      mockClient.scan.mockImplementation(async () => ['0', [...kv.keys()]]);
+      mockClient.get.mockImplementation(async (key: string) => {
+        const value = kv.get(key) ?? null;
+        if (afterGet?.key === key) {
+          const { run } = afterGet;
+          afterGet = null;
+          run();
+        }
+        return value;
+      });
+      // Same semantics as CAS_MIGRATE_LUA; qualified reads use the 1-key form.
+      mockClient.eval.mockImplementation(
+        async (_script: string, numKeys: number, key: string, ...args: string[]) => {
+          if (numKeys === 1) return kv.get(key) === args[0] ? 1 : 0;
+          const [target, envelope, targetEnvelope, next, ttlSeconds] = args;
+          if (kv.get(key) !== envelope || (kv.get(target) ?? '') !== targetEnvelope) return 0;
+          if (next !== '') {
+            const pttl = pttls.get(key) ?? -1;
+            kv.set(target, next);
+            pttls.set(target, pttl > 0 ? pttl : Number(ttlSeconds) * 1000);
+          }
+          kv.delete(key);
+          return 1;
+        },
+      );
     });
-    mockClient.del.mockResolvedValue(1);
 
-    await expect(store.migrateLegacyKeys()).resolves.toEqual({ scanned: 1, migrated: 0 });
-    expect(mockClient.set).toHaveBeenCalledTimes(2); // only the two seeds
-    expect(mockClient.del).toHaveBeenCalledWith(oldKey);
+    it('moves a per-NIM key to <sub>:legacy, preserves PTTL and skips composite keys', async () => {
+      kv.set(OLD_KEY, await seal(legacy));
+      pttls.set(OLD_KEY, 4321);
+      kv.set(keyFor(NIM), 'untouched');
+
+      await expect(store.migrateLegacyKeys()).resolves.toEqual({ scanned: 1, migrated: 1 });
+
+      expect([...kv.keys()].sort()).toEqual([keyFor(NIM), NEW_KEY].sort());
+      expect(kv.get(keyFor(NIM))).toBe('untouched');
+      expect(pttls.get(NEW_KEY)).toBe(4321);
+      await expect(store.getIfGeneration(refFor(legacy))).resolves.toEqual(legacy);
+    });
+
+    it('falls back to the configured TTL when the old key has none', async () => {
+      kv.set(OLD_KEY, await seal(legacy));
+      await expect(store.migrateLegacyKeys()).resolves.toEqual({ scanned: 1, migrated: 1 });
+      expect(pttls.get(NEW_KEY)).toBe(1000);
+    });
+
+    it('keeps a newer composite record and still removes the old key', async () => {
+      kv.set(OLD_KEY, await seal(legacy));
+      kv.set(NEW_KEY, await seal(relogin, true));
+      await expect(store.migrateLegacyKeys()).resolves.toEqual({ scanned: 1, migrated: 0 });
+      expect([...kv.keys()]).toEqual([NEW_KEY]);
+      await expect(store.getIfGeneration(refFor(relogin))).resolves.toEqual(relogin);
+    });
+
+    it('leaves a corrupt envelope alone', async () => {
+      kv.set(OLD_KEY, 'corrupt');
+      await expect(store.migrateLegacyKeys()).resolves.toEqual({ scanned: 1, migrated: 0 });
+      expect([...kv.entries()]).toEqual([[OLD_KEY, 'corrupt']]);
+    });
+
+    it('migrates a login that replaced the old key mid-migration', async () => {
+      kv.set(OLD_KEY, await seal(legacy));
+      const newer = await seal(relogin);
+      afterGet = { key: OLD_KEY, run: () => kv.set(OLD_KEY, newer) };
+      await expect(store.migrateLegacyKeys()).resolves.toEqual({ scanned: 1, migrated: 1 });
+      await expect(store.getIfGeneration(refFor(relogin))).resolves.toEqual(relogin);
+    });
+
+    it('does not revive a session logged out mid-migration', async () => {
+      kv.set(OLD_KEY, await seal(legacy));
+      afterGet = { key: OLD_KEY, run: () => kv.delete(OLD_KEY) };
+      await expect(store.migrateLegacyKeys()).resolves.toEqual({ scanned: 1, migrated: 0 });
+      expect(kv.size).toBe(0);
+    });
+
+    it('does not overwrite a login written to the legacy key mid-migration', async () => {
+      kv.set(OLD_KEY, await seal(legacy));
+      const newer = await seal(relogin, true);
+      afterGet = { key: NEW_KEY, run: () => kv.set(NEW_KEY, newer) };
+      await expect(store.migrateLegacyKeys()).resolves.toEqual({ scanned: 1, migrated: 0 });
+      expect([...kv.keys()]).toEqual([NEW_KEY]);
+      await expect(store.getIfGeneration(refFor(relogin))).resolves.toEqual(relogin);
+    });
   });
 
   it('onModuleDestroy closes the client', async () => {

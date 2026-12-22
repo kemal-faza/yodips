@@ -14,7 +14,8 @@
     "IDENTITY_UNRESOLVED",
     "WEB_PUSH_CAP_REACHED",
     "INVALID_CLIENT_ID",
-    "CLIENT_ID_REQUIRED"
+    "CLIENT_ID_REQUIRED",
+    "PAIRING_CLIENT_ID_UNSUPPORTED"
   ],
   "apiPaths": {
     "auth.me": "/api/auth/me",

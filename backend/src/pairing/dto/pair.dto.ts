@@ -1,13 +1,11 @@
-import { IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
-import { CLIENT_ID_RE } from '../../session/session-contract';
+import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class ConsumeDto {
   @IsString()
   @IsNotEmpty()
   code: string;
 
-  /** Installation/surface ID of the device consuming the code. */
+  /** Declared so ValidationPipe keeps it and consume can reject it. */
   @IsOptional()
-  @Matches(CLIENT_ID_RE)
-  clientId?: string;
+  clientId?: unknown;
 }
