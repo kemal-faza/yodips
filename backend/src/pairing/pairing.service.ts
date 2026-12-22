@@ -127,18 +127,24 @@ export class PairingService {
       }
     }
     // The paired device gets an INDEPENDENT record (its own generation and
-    // capture timestamp); the source device is never touched.
-    const paired = {
-      ...source,
-      clientId: newClientId,
-      capturedAt: Date.now(),
-      sessionGeneration: generateSessionGeneration(),
-    };
-    await this.sessionStore.set(paired);
+    // capture timestamp); the source device is never touched. When neither side
+    // sends a client ID yet, both own the same `legacy` record: share it, since
+    // a new generation there would log the source device out.
+    const sharesSource =
+      newClientId === LEGACY_CLIENT_ID && source.clientId === LEGACY_CLIENT_ID;
+    const paired = sharesSource
+      ? source
+      : {
+          ...source,
+          clientId: newClientId,
+          capturedAt: Date.now(),
+          sessionGeneration: generateSessionGeneration(),
+        };
+    if (!sharesSource) await this.sessionStore.set(paired);
     // via='pair' → AuthService.me() tidak mensyaratkan ssoCookie (lihat me()).
     const accessToken = await this.jwt.signAsync({
       sub: paired.identity,
-      clientId: newClientId,
+      clientId: paired.clientId,
       via: 'pair',
       sessionGeneration: paired.sessionGeneration,
     });

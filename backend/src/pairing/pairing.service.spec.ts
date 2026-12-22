@@ -368,6 +368,24 @@ describe('PairingService', () => {
     );
   });
 
+  it('shares the legacy session when neither side sends a clientId, so the source stays logged in', async () => {
+    const source = sessionFor('NIM1', LEGACY_CLIENT_ID, GEN, { capturedAt: Date.now() - 1_000 });
+    await sessionStore.set(source);
+    const ref = refFor('NIM1', GEN, LEGACY_CLIENT_ID);
+    const { code } = await service.requestPairing(ref);
+
+    await service.consume(code);
+
+    expect(await sessionStore.listBySub('NIM1')).toEqual([source]);
+    expect(await sessionStore.getIfGeneration(ref)).toEqual(source);
+    expect(jwt.signAsync).toHaveBeenCalledWith({
+      sub: 'NIM1',
+      clientId: LEGACY_CLIENT_ID,
+      via: 'pair',
+      sessionGeneration: GEN,
+    });
+  });
+
   describe('statusFor (polling web: pending/consumed/invalid)', () => {
     it('pending + expiresAt utk pemilik kode yang masih hidup', async () => {
       await sessionStore.set(liveSession('NIM1'));
