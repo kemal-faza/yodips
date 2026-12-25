@@ -23,6 +23,8 @@ Two things worth knowing:
   pages offer "Login ulang" instead of a "Coba lagi" that could not help.
 - Web: when the whole YoDips session has ended and the extension cannot restore it, every signed-in page shows
   "Sesi YoDips berakhir" with a working "Login ulang". `/login` used to send these users back to the dashboard.
+- PWA: on a slow connection the loading screen stays until the app is ready, with a "Muat ulang" button after
+  20 seconds. It used to disappear at 20 seconds and leave a blank page.
 
 ## [0.6.6] - 2026-09-20
 

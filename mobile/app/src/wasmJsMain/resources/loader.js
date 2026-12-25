@@ -45,14 +45,24 @@
   } catch (e) { /* non-critical */ }
 
   // ---- Loader hide: once the Compose runtime is drawing (fonts ready), hide
-  // the #loader overlay; 20s hard fallback so a stalled load never traps the
-  // user on the loading screen. ----
+  // the #loader overlay. After 20s the overlay stays (hiding it early shows a
+  // blank page on a slow network) and offers a reload, so a stalled load never
+  // traps the user on the loading screen. ----
   var hideLoader = function () {
     var l = document.getElementById('loader');
     if (l) l.classList.add('hidden');
   };
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(hideLoader);
-  setTimeout(hideLoader, 20000);
+  setTimeout(function () {
+    var text = document.getElementById('loader-text');
+    var reload = document.getElementById('loader-reload');
+    if (!text || !reload) return;
+    text.textContent = 'Masih memuat…';
+    reload.addEventListener('click', function () {
+      location.reload();
+    });
+    reload.hidden = false;
+  }, 20000);
 
   // ---- Uppercase pairing/token inputs: Compose-wasm types into a hidden
   // <input> that does NOT forward KeyboardCapitalization to the IME, so force
