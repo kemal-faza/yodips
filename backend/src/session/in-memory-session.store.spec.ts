@@ -34,10 +34,15 @@ function refFor(session: CapturedSession): SessionRef {
 
 describe('InMemorySessionStore (per-device, TTL)', () => {
   let store: InMemorySessionStore;
+  let clock: number;
 
   beforeEach(() => {
+    clock = Date.now();
+    jest.spyOn(Date, 'now').mockImplementation(() => clock);
     store = new InMemorySessionStore(1000); // 1s TTL
   });
+
+  afterEach(() => jest.restoreAllMocks());
 
   it('stores and retrieves a session per identity and device', async () => {
     const session = makeSession('24060121130000', 'MoodleSession=A');
@@ -119,7 +124,7 @@ describe('InMemorySessionStore (per-device, TTL)', () => {
     store = new InMemorySessionStore(20);
     const session = makeSession('a', 'A');
     await store.set(session);
-    await new Promise((r) => setTimeout(r, 30));
+    clock += 30;
     expect(await store.getIfGeneration(refFor(session))).toBeNull();
   });
 
@@ -127,9 +132,9 @@ describe('InMemorySessionStore (per-device, TTL)', () => {
     store = new InMemorySessionStore(30);
     const session = makeSession('a', 'A');
     await store.set(session);
-    await new Promise((r) => setTimeout(r, 15));
+    clock += 20;
     await store.getIfGeneration(refFor(session));
-    await new Promise((r) => setTimeout(r, 15));
+    clock += 20;
     expect(await store.getIfGeneration(refFor(session))).not.toBeNull();
   });
 
@@ -165,7 +170,7 @@ describe('InMemorySessionStore (per-device, TTL)', () => {
     // First read must succeed (within the cap) and re-arm expiresAt.
     expect((await store.getIfGeneration(refFor(session)))?.kulonCookie).toContain('MoodleSession=A');
     // Access does NOT extend the absolute bound: past 1000ms from capturedAt it dies.
-    await new Promise((r) => setTimeout(r, 600));
+    clock += 600;
     expect(await store.getIfGeneration(refFor(session))).toBeNull();
   });
 
@@ -245,7 +250,7 @@ describe('InMemorySessionStore (per-device, TTL)', () => {
       store = new InMemorySessionStore(20);
       const session = makeSession('a', 'A', GEN_A);
       await store.set(session);
-      await new Promise((r) => setTimeout(r, 30));
+      clock += 30;
       await expect(
         store.clearIfGeneration({ sub: 'a', clientId: 'client-a', sessionGeneration: 'f'.repeat(32) }),
       ).resolves.toBe(true);
@@ -301,7 +306,7 @@ describe('InMemorySessionStore (per-device, TTL)', () => {
       store = new InMemorySessionStore(20);
       const session = makeSession('a', 'A', GEN_A);
       await store.set(session);
-      await new Promise((r) => setTimeout(r, 30));
+      clock += 30;
       await expect(
         store.getIfGeneration({ sub: 'a', clientId: 'client-a', sessionGeneration: 'f'.repeat(32) }),
       ).resolves.toBeNull();
