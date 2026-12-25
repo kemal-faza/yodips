@@ -12,6 +12,7 @@ describe('CachePolicy', () => {
     expect(CachePolicy).toEqual({
       KULON_COURSES: 300_000,
       KULON_ASSIGNMENTS_ALL: 180_000,
+      KULON_ASSIGNMENTS_PAST: 3_000_000,
       KULON_ASSIGNMENT_DETAIL: 60_000,
       KULON_COURSE_CONTENT: 60_000,
       KULON_SESSKEY: 300_000,
@@ -65,6 +66,14 @@ describe('classifyCacheKey', () => {
       {
         label: 'kulon.assignments_all',
         policyKey: 'KULON_ASSIGNMENTS_ALL',
+        swr: true,
+      },
+    ],
+    [
+      '123:kulon:assignments:past:assign:42',
+      {
+        label: 'kulon.assignments_past',
+        policyKey: 'KULON_ASSIGNMENTS_PAST',
         swr: true,
       },
     ],

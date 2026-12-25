@@ -3,6 +3,7 @@ export const TELEMETRY_SCHEMA_VERSION = 1 as const;
 export const CACHE_LABELS = [
   'kulon.courses',
   'kulon.assignments_all',
+  'kulon.assignments_past',
   'kulon.assignment_detail',
   'kulon.course_content',
   'kulon.sesskey',

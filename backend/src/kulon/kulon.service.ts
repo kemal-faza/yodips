@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { createKeyedSingleFlight } from '../common/single-flight';
-import { DataCache } from '../cache/data-cache';
+import { DataCache, isCacheStorageFailure } from '../cache/data-cache';
 import { swrWindow } from '../cache/cache-policy';
 import { SiapService } from '../siap/siap.service';
 import { KulonCourseContentProvider } from './kulon-course-content';
@@ -438,27 +438,28 @@ export class KulonService {
     }
     const scope: KulonScope = { kind: 'session', ref };
     return this.courseFlight.run(flightKeyForSession(ref, 'courses'), async () => {
-      const { cookie: sessionCookie, sesskey } =
-        await this.requireKulonAjaxForSession(ref);
+      // Session is resolved inside the loader so a fresh cache hit never
+      // touches Redis/sesskey resolution.
+      const load = async () => {
+        const { cookie: sessionCookie, sesskey } =
+          await this.requireKulonAjaxForSession(ref);
+        return this.fetchCourses(
+          sessionCookie,
+          sesskey,
+          scope,
+          { withLecturers: true, withProgress: true },
+          ref,
+        );
+      };
       if (this.cache) {
         const { value } = await this.cache.getStale<KulonCourse[]>(
           kulonCacheKey(scope, 'courses'),
-          () =>
-            this.fetchCourses(
-              sessionCookie,
-              sesskey,
-              scope,
-              { withLecturers: true, withProgress: true },
-              ref,
-            ),
+          load,
           swrWindow('KULON_COURSES'),
         );
         return value;
       }
-      return this.fetchCourses(sessionCookie, sesskey, scope, {
-        withLecturers: true,
-        withProgress: true,
-      }, ref);
+      return load();
     });
   }
 
@@ -508,33 +509,26 @@ export class KulonService {
     }
     const scope: KulonScope = { kind: 'session', ref };
     return this.courseFlight.run(flightKeyForSession(ref, 'course-summary'), async () => {
-      const { cookie: sessionCookie, sesskey } =
-        await this.requireKulonAjaxForSession(ref);
+      const load = async () => {
+        const { cookie: sessionCookie, sesskey } =
+          await this.requireKulonAjaxForSession(ref);
+        return this.fetchCourses(
+          sessionCookie,
+          sesskey,
+          scope,
+          { withLecturers: true, withProgress: false },
+          ref,
+        );
+      };
       if (this.cache) {
         const { value } = await this.cache.getStale<KulonCourse[]>(
           kulonCacheKey(scope, 'courses', 'summary'),
-          () =>
-            this.fetchCourses(
-              sessionCookie,
-              sesskey,
-              scope,
-              {
-                withLecturers: true,
-                withProgress: false,
-              },
-              ref,
-            ),
+          load,
           swrWindow('KULON_COURSES'),
         );
         return value;
       }
-      return this.fetchCourses(
-        sessionCookie,
-        sesskey,
-        scope,
-        { withLecturers: true, withProgress: false },
-        ref,
-      );
+      return load();
     });
   }
 
@@ -729,17 +723,20 @@ export class KulonService {
     }
     const scope: KulonScope = { kind: 'session', ref };
     return this.allAssignmentsFlight.run(flightKeyForSession(ref, 'assignments-all'), async () => {
-      const { cookie: sessionCookie, sesskey } =
-        await this.requireKulonAjaxForSession(ref);
+      const load = async () => {
+        const { cookie: sessionCookie, sesskey } =
+          await this.requireKulonAjaxForSession(ref);
+        return this.fetchAllAssignments(sessionCookie, sesskey, scope);
+      };
       if (this.cache) {
         const { value } = await this.cache.getStale<KulonAssignment[]>(
           kulonCacheKey(scope, 'assignments', 'all'),
-          () => this.fetchAllAssignments(sessionCookie, sesskey, scope),
+          load,
           swrWindow('KULON_ASSIGNMENTS_ALL'),
         );
         return value;
       }
-      return this.fetchAllAssignments(sessionCookie, sesskey, scope);
+      return load();
     });
   }
 
@@ -805,9 +802,10 @@ export class KulonService {
         (async () => {
           while (queue.length) {
             const c = queue.shift()!;
+            const cacheScope = c.timelineStatus === 'past' ? scope : undefined;
             const [assignRows, quizRows] = await Promise.all([
-              this.fetchAssignmentIndex(sessionCookie, c.id, c.fullname),
-              this.fetchQuizIndex(sessionCookie, c.id, c.fullname),
+              this.fetchAssignmentIndex(sessionCookie, c.id, c.fullname, cacheScope),
+              this.fetchQuizIndex(sessionCookie, c.id, c.fullname, cacheScope),
             ]);
             results.push(assignRows, quizRows);
           }
@@ -877,24 +875,61 @@ export class KulonService {
     }
   }
 
+  /**
+   * Index rows of one page, cached per page when `cacheScope` is set (courses
+   * outside Moodle's `inprogress` bucket). A cached page whose deadline was
+   * still open when it was read is fetched again, so submission status and
+   * `overdue` stay as current as they are for an active course.
+   */
+  private async settledIndex(
+    cacheScope: KulonScope | undefined,
+    module: 'assign' | 'quiz',
+    courseId: number,
+    load: () => Promise<KulonAssignment[]>,
+  ): Promise<KulonAssignment[]> {
+    if (!this.cache || !cacheScope) return load();
+    const key = kulonCacheKey(cacheScope, 'assignments', 'past', module, String(courseId));
+    // No stale window: a background refresh would escape the caller's
+    // bounded concurrency and hit Kulon with every past course at once.
+    const window = { ...swrWindow('KULON_ASSIGNMENTS_PAST'), staleTtlMs: 0 };
+    let loaded = false;
+    const { value } = await this.cache.getStale<KulonAssignment[]>(
+      key,
+      () => {
+        loaded = true;
+        return load();
+      },
+      window,
+    );
+    const settled = value.every((row) => row.overdue || !row.duedate);
+    if (loaded || settled) return value;
+    const fresh = await load();
+    await this.cache.set(key, fresh, window.freshTtlMs);
+    return fresh;
+  }
+
   /** Fetch and parse one course's assignment index page; [] on transient failure. */
   private async fetchAssignmentIndex(
     sessionCookie: string,
     courseId: number,
     courseName: string,
+    cacheScope?: KulonScope,
   ): Promise<KulonAssignment[]> {
     try {
-      const html = await this.fetchKulonPage(
-        `${this.baseUrl}/mod/assign/index.php?id=${courseId}`,
-        sessionCookie,
-        undefined,
-        KULON_ROUTE_CONTEXTS.assignmentsIndex,
-      );
-      return parseAssignmentIndex(html, courseId, courseName);
+      return await this.settledIndex(cacheScope, 'assign', courseId, async () => {
+        const html = await this.fetchKulonPage(
+          `${this.baseUrl}/mod/assign/index.php?id=${courseId}`,
+          sessionCookie,
+          undefined,
+          KULON_ROUTE_CONTEXTS.assignmentsIndex,
+        );
+        return parseAssignmentIndex(html, courseId, courseName);
+      });
     } catch (error) {
       // Typed upstream failures must reject aggregation so SWR preserves the
       // previous complete list instead of replacing it with a partial one.
-      if (error instanceof StaleUpstreamError) throw error;
+      // Cache failures reject too: they say nothing about the page.
+      if (error instanceof StaleUpstreamError || isCacheStorageFailure(error)) throw error;
       return [];
     }
   }
@@ -904,19 +939,23 @@ export class KulonService {
     sessionCookie: string,
     courseId: number,
     courseName: string,
+    cacheScope?: KulonScope,
   ): Promise<KulonAssignment[]> {
     try {
-      const html = await this.fetchKulonPage(
-        `${this.baseUrl}/mod/quiz/index.php?id=${courseId}`,
-        sessionCookie,
-        undefined,
-        KULON_ROUTE_CONTEXTS.quizIndex,
-      );
-      return parseQuizIndex(html, courseId, courseName);
+      return await this.settledIndex(cacheScope, 'quiz', courseId, async () => {
+        const html = await this.fetchKulonPage(
+          `${this.baseUrl}/mod/quiz/index.php?id=${courseId}`,
+          sessionCookie,
+          undefined,
+          KULON_ROUTE_CONTEXTS.quizIndex,
+        );
+        return parseQuizIndex(html, courseId, courseName);
+      });
     } catch (error) {
       // See fetchAssignmentIndex: do not swallow typed session or gateway
       // failures during the aggregate refresh.
-      if (error instanceof StaleUpstreamError) throw error;
+      // Cache failures reject too: they say nothing about the page.
+      if (error instanceof StaleUpstreamError || isCacheStorageFailure(error)) throw error;
       return [];
     }
   }

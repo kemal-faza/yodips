@@ -145,6 +145,7 @@ describe('telemetry contract and runtime', () => {
     expect([...CACHE_LABELS]).toEqual([
       'kulon.courses',
       'kulon.assignments_all',
+      'kulon.assignments_past',
       'kulon.assignment_detail',
       'kulon.course_content',
       'kulon.sesskey',
