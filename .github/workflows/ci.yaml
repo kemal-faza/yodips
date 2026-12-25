@@ -207,6 +207,41 @@ jobs:
         working-directory: ${{ matrix.dir }}
         run: ${{ matrix.cmd }}
 
+  # Build mobile hanya perlu bila input-nya berubah. Pembandingnya commit CI
+  # sukses terakhir di main (PR: base PR), bukan commit sebelumnya, supaya
+  # perubahan mobile yang gagal tetap dibangun pada push berikutnya. Kalau
+  # pembanding tidak bisa ditentukan, build tetap jalan.
+  mobile-changes:
+    name: mobile changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      build: ${{ steps.diff.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 2
+      - name: compare mobile inputs
+        id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base=$(git rev-parse HEAD^1) || base=
+          else
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty') || base=
+            [ -z "$base" ] || git fetch --depth=1 origin "$base" || base=
+          fi
+          build=true
+          if [ -n "$base" ] && git diff --quiet "$base" HEAD -- mobile .github/workflows; then
+            build=false
+          fi
+          echo "base=${base:-none} build=$build"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   wasm-build:
     name: build (wasm /app)
     runs-on: ubuntu-latest
@@ -214,6 +249,13 @@ jobs:
     needs:
       - test
       - security-scan
+      - mobile-changes
+    # != 'false': job mobile-changes yang gagal tidak boleh melewatkan build.
+    if: >-
+      !cancelled() &&
+      needs.test.result == 'success' &&
+      needs.security-scan.result == 'success' &&
+      needs.mobile-changes.outputs.build != 'false'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7
@@ -235,6 +277,13 @@ jobs:
     needs:
       - test
       - security-scan
+      - mobile-changes
+    # != 'false': job mobile-changes yang gagal tidak boleh melewatkan build.
+    if: >-
+      !cancelled() &&
+      needs.test.result == 'success' &&
+      needs.security-scan.result == 'success' &&
+      needs.mobile-changes.outputs.build != 'false'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3  # v4
