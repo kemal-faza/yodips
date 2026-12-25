@@ -39,6 +39,9 @@ export interface CycleSummary {
 
 const CHUNK_SIZE = 2;           // maks user paralel (spec §3.2)
 const JITTER_MAX_MS = 60_000;   // jitter antar-user
+// Total jeda maksimum dibagi rata antar-user. Rata-rata jeda satu siklus jadi
+// sekitar sepertiganya (7 menit), sehingga siklus muat di jadwal 15 menit.
+const JITTER_TOTAL_MS = 1_200_000;
 
 /**
  * First rejection among the settled slices, preferring a NON-stale error: a
@@ -122,10 +125,11 @@ export class NotificationsPoller implements OnApplicationBootstrap {
       const fcmSubs = await this.store.listSubsWithTokens();
       const webSubs = await this.store.listSubsWithWeb();
       const subs = [...new Set([...fcmSubs, ...webSubs])];
+      const jitterMaxMs = Math.min(JITTER_MAX_MS, JITTER_TOTAL_MS / subs.length);
       for (let i = 0; i < subs.length; i += CHUNK_SIZE) {
         await Promise.all(
           subs.slice(i, i + CHUNK_SIZE).map(async (sub) => {
-            await this.sleep(Math.random() * JITTER_MAX_MS);
+            await this.sleep(Math.random() * jitterMaxMs);
             summary.usersChecked += 1;
             try {
               await this.processUser(sub, nowMs, summary, webBudget, deadlineWindowMs);
