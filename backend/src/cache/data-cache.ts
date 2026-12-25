@@ -52,7 +52,7 @@ export function markCacheStorageFailure(error: unknown): void {
   }
 }
 
-function isCacheStorageFailure(error: unknown): boolean {
+export function isCacheStorageFailure(error: unknown): boolean {
   return typeof error === 'object' && error !== null && storageFailures.has(error);
 }
 

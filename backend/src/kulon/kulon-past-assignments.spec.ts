@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { InMemoryDataCache } from '../cache/in-memory-data.cache';
+import { markCacheStorageFailure } from '../cache/data-cache';
 import type { SessionStore } from '../session/session-store';
 import { KulonService } from './kulon.service';
 import type { KulonUpstreamSession } from './kulon-upstream.session';
@@ -24,6 +25,7 @@ describe('KulonService assignments of past courses', () => {
   let pages: Record<string, string | Error>;
   let inprogress: number[];
   let fetched: string[];
+  let cache: InMemoryDataCache;
   let service: KulonService;
 
   /** Course ids whose assignment index was requested since the last call. */
@@ -63,13 +65,14 @@ describe('KulonService assignments of past courses', () => {
           courses: { all: [ACTIVE, PAST], inprogress, hidden: [] }[args.classification]?.map(course),
         }),
     };
+    cache = new InMemoryDataCache(60_000, {
+      sink: { record: () => undefined },
+      wallNowMs: () => clock,
+      monotonicNowNs: () => 0n,
+    });
     service = new KulonService(
       {} as SessionStore,
-      new InMemoryDataCache(60_000, {
-        sink: { record: () => undefined },
-        wallNowMs: () => clock,
-        monotonicNowNs: () => 0n,
-      }),
+      cache,
       undefined,
       upstream as unknown as KulonUpstreamSession,
     );
@@ -81,7 +84,7 @@ describe('KulonService assignments of past courses', () => {
   const activeUrl = `assign/index.php?id=${ACTIVE}`;
   const pastUrl = `assign/index.php?id=${PAST}`;
 
-  it('refreshes only active courses, and the past ones after 6 hours', async () => {
+  it('refreshes only active courses, and the past ones within the hour', async () => {
     const cold = await refresh(0);
     expect(ids(cold.rows)).toEqual([11, 22]);
     expect(fetched).toHaveLength(4);
@@ -90,7 +93,7 @@ describe('KulonService assignments of past courses', () => {
     expect(fetched.sort()).toEqual([activeUrl, `quiz/index.php?id=${ACTIVE}`]);
     expect(ids(later.rows)).toEqual([11, 22]);
 
-    expect((await refresh(6 * HOUR)).assignFetches.sort()).toEqual([activeUrl, pastUrl]);
+    expect((await refresh(HOUR / 2)).assignFetches.sort()).toEqual([activeUrl, pastUrl]);
   });
 
   it('keeps refreshing a past course while a deadline is open', async () => {
@@ -101,8 +104,28 @@ describe('KulonService assignments of past courses', () => {
     const submitted = (await refresh(HOUR / 2)).rows.find((r) => r.id === 22);
     expect(submitted).toMatchObject({ submissionStatus: 'submitted', overdue: false });
 
-    const closed = (await refresh(HOUR)).rows.find((r) => r.id === 22);
-    expect(closed?.overdue).toBe(true);
+    const closed = await refresh(HOUR);
+    expect(closed.rows.find((r) => r.id === 22)?.overdue).toBe(true);
+  });
+
+  it('stores the page read after the deadline closed', async () => {
+    pages[pastUrl] = assignPage(22, '1 December 2026, 10:10', 'No submission');
+    await refresh(0);
+    expect((await refresh(HOUR / 4)).assignFetches).toContain(pastUrl);
+    const next = await refresh(HOUR / 4);
+    expect(next.assignFetches).toEqual([activeUrl]);
+    expect(next.rows.find((r) => r.id === 22)?.overdue).toBe(true);
+  });
+
+  it('rejects instead of dropping rows when the cache fails', async () => {
+    await refresh(0);
+    const getStale = cache.getStale.bind(cache);
+    const failure = new Error('redis down');
+    markCacheStorageFailure(failure);
+    jest.spyOn(cache, 'getStale').mockImplementation((key, load, opts) =>
+      key.includes(':past:') ? Promise.reject(failure) : getStale(key, load, opts),
+    );
+    await expect(refresh(HOUR / 2)).rejects.toBe(failure);
   });
 
   it('keeps every assignment when a course leaves or enters the active list', async () => {

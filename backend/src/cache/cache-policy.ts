@@ -12,7 +12,7 @@ import { CACHE_LABELS, type CacheLabel } from '../observability/telemetry-contra
 export const CachePolicy = {
   KULON_COURSES: 300_000, // was: global CACHE_TTL_MS (effective 300s)
   KULON_ASSIGNMENTS_ALL: 180_000, // was: 180_000 (3 min)
-  KULON_ASSIGNMENTS_PAST: 21_600_000, // 6 h, one index page of a non-active course
+  KULON_ASSIGNMENTS_PAST: 3_000_000, // 50 min; with the 9 min of KULON_ASSIGNMENTS_ALL, under 1 h
   KULON_ASSIGNMENT_DETAIL: 60_000, // was: 60_000 (1 min)
   KULON_COURSE_CONTENT: 60_000, // was: 60_000 (1 min)
   KULON_SESSKEY: 300_000, // was: SESSKEY_TTL_MS (5 min)

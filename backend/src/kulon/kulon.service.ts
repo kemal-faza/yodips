@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { createKeyedSingleFlight } from '../common/single-flight';
-import { DataCache } from '../cache/data-cache';
+import { DataCache, isCacheStorageFailure } from '../cache/data-cache';
 import { swrWindow } from '../cache/cache-policy';
 import { SiapService } from '../siap/siap.service';
 import { KulonCourseContentProvider } from './kulon-course-content';
@@ -888,19 +888,24 @@ export class KulonService {
     load: () => Promise<KulonAssignment[]>,
   ): Promise<KulonAssignment[]> {
     if (!this.cache || !cacheScope) return load();
+    const key = kulonCacheKey(cacheScope, 'assignments', 'past', module, String(courseId));
+    // No stale window: a background refresh would escape the caller's
+    // bounded concurrency and hit Kulon with every past course at once.
+    const window = { ...swrWindow('KULON_ASSIGNMENTS_PAST'), staleTtlMs: 0 };
     let loaded = false;
     const { value } = await this.cache.getStale<KulonAssignment[]>(
-      kulonCacheKey(cacheScope, 'assignments', 'past', module, String(courseId)),
+      key,
       () => {
         loaded = true;
         return load();
       },
-      // No stale window: a background refresh would escape the caller's
-      // bounded concurrency and hit Kulon with every past course at once.
-      { ...swrWindow('KULON_ASSIGNMENTS_PAST'), staleTtlMs: 0 },
+      window,
     );
     const settled = value.every((row) => row.overdue || !row.duedate);
-    return loaded || settled ? value : load();
+    if (loaded || settled) return value;
+    const fresh = await load();
+    await this.cache.set(key, fresh, window.freshTtlMs);
+    return fresh;
   }
 
   /** Fetch and parse one course's assignment index page; [] on transient failure. */
@@ -923,7 +928,8 @@ export class KulonService {
     } catch (error) {
       // Typed upstream failures must reject aggregation so SWR preserves the
       // previous complete list instead of replacing it with a partial one.
-      if (error instanceof StaleUpstreamError) throw error;
+      // Cache failures reject too: they say nothing about the page.
+      if (error instanceof StaleUpstreamError || isCacheStorageFailure(error)) throw error;
       return [];
     }
   }
@@ -948,7 +954,8 @@ export class KulonService {
     } catch (error) {
       // See fetchAssignmentIndex: do not swallow typed session or gateway
       // failures during the aggregate refresh.
-      if (error instanceof StaleUpstreamError) throw error;
+      // Cache failures reject too: they say nothing about the page.
+      if (error instanceof StaleUpstreamError || isCacheStorageFailure(error)) throw error;
       return [];
     }
   }
