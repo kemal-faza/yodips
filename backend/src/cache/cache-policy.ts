@@ -12,6 +12,7 @@ import { CACHE_LABELS, type CacheLabel } from '../observability/telemetry-contra
 export const CachePolicy = {
   KULON_COURSES: 300_000, // was: global CACHE_TTL_MS (effective 300s)
   KULON_ASSIGNMENTS_ALL: 180_000, // was: 180_000 (3 min)
+  KULON_ASSIGNMENTS_PAST: 21_600_000, // 6 h, one index page of a non-active course
   KULON_ASSIGNMENT_DETAIL: 60_000, // was: 60_000 (1 min)
   KULON_COURSE_CONTENT: 60_000, // was: 60_000 (1 min)
   KULON_SESSKEY: 300_000, // was: SESSKEY_TTL_MS (5 min)
@@ -39,6 +40,7 @@ const SUBJECT = '[A-Za-z0-9._~-]+(?::[A-Za-z0-9._~-]+)*';
 const rows = [
   [`${SUBJECT}:kulon:courses(?::(?:summary|list))?`, 'kulon.courses', 'KULON_COURSES', true],
   [`${SUBJECT}:kulon:assignments:all`, 'kulon.assignments_all', 'KULON_ASSIGNMENTS_ALL', true],
+  [`${SUBJECT}:kulon:assignments:past:(?:assign|quiz):[0-9]+`, 'kulon.assignments_past', 'KULON_ASSIGNMENTS_PAST', true],
   [`${SUBJECT}:kulon:assignment-detail:[0-9]+`, 'kulon.assignment_detail', 'KULON_ASSIGNMENT_DETAIL', true],
   [`${SUBJECT}:kulon:course-content:[0-9]+`, 'kulon.course_content', 'KULON_COURSE_CONTENT', true],
   [`${SUBJECT}:kulon:sesskey:[a-f0-9]{16}`, 'kulon.sesskey', 'KULON_SESSKEY', false],

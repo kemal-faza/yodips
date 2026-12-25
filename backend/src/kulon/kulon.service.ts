@@ -802,9 +802,10 @@ export class KulonService {
         (async () => {
           while (queue.length) {
             const c = queue.shift()!;
+            const cacheScope = c.timelineStatus === 'past' ? scope : undefined;
             const [assignRows, quizRows] = await Promise.all([
-              this.fetchAssignmentIndex(sessionCookie, c.id, c.fullname),
-              this.fetchQuizIndex(sessionCookie, c.id, c.fullname),
+              this.fetchAssignmentIndex(sessionCookie, c.id, c.fullname, cacheScope),
+              this.fetchQuizIndex(sessionCookie, c.id, c.fullname, cacheScope),
             ]);
             results.push(assignRows, quizRows);
           }
@@ -874,20 +875,51 @@ export class KulonService {
     }
   }
 
+  /**
+   * Index rows of one page, cached per page when `cacheScope` is set (courses
+   * outside Moodle's `inprogress` bucket). A cached page whose deadline was
+   * still open when it was read is fetched again, so submission status and
+   * `overdue` stay as current as they are for an active course.
+   */
+  private async settledIndex(
+    cacheScope: KulonScope | undefined,
+    module: 'assign' | 'quiz',
+    courseId: number,
+    load: () => Promise<KulonAssignment[]>,
+  ): Promise<KulonAssignment[]> {
+    if (!this.cache || !cacheScope) return load();
+    let loaded = false;
+    const { value } = await this.cache.getStale<KulonAssignment[]>(
+      kulonCacheKey(cacheScope, 'assignments', 'past', module, String(courseId)),
+      () => {
+        loaded = true;
+        return load();
+      },
+      // No stale window: a background refresh would escape the caller's
+      // bounded concurrency and hit Kulon with every past course at once.
+      { ...swrWindow('KULON_ASSIGNMENTS_PAST'), staleTtlMs: 0 },
+    );
+    const settled = value.every((row) => row.overdue || !row.duedate);
+    return loaded || settled ? value : load();
+  }
+
   /** Fetch and parse one course's assignment index page; [] on transient failure. */
   private async fetchAssignmentIndex(
     sessionCookie: string,
     courseId: number,
     courseName: string,
+    cacheScope?: KulonScope,
   ): Promise<KulonAssignment[]> {
     try {
-      const html = await this.fetchKulonPage(
-        `${this.baseUrl}/mod/assign/index.php?id=${courseId}`,
-        sessionCookie,
-        undefined,
-        KULON_ROUTE_CONTEXTS.assignmentsIndex,
-      );
-      return parseAssignmentIndex(html, courseId, courseName);
+      return await this.settledIndex(cacheScope, 'assign', courseId, async () => {
+        const html = await this.fetchKulonPage(
+          `${this.baseUrl}/mod/assign/index.php?id=${courseId}`,
+          sessionCookie,
+          undefined,
+          KULON_ROUTE_CONTEXTS.assignmentsIndex,
+        );
+        return parseAssignmentIndex(html, courseId, courseName);
+      });
     } catch (error) {
       // Typed upstream failures must reject aggregation so SWR preserves the
       // previous complete list instead of replacing it with a partial one.
@@ -901,15 +933,18 @@ export class KulonService {
     sessionCookie: string,
     courseId: number,
     courseName: string,
+    cacheScope?: KulonScope,
   ): Promise<KulonAssignment[]> {
     try {
-      const html = await this.fetchKulonPage(
-        `${this.baseUrl}/mod/quiz/index.php?id=${courseId}`,
-        sessionCookie,
-        undefined,
-        KULON_ROUTE_CONTEXTS.quizIndex,
-      );
-      return parseQuizIndex(html, courseId, courseName);
+      return await this.settledIndex(cacheScope, 'quiz', courseId, async () => {
+        const html = await this.fetchKulonPage(
+          `${this.baseUrl}/mod/quiz/index.php?id=${courseId}`,
+          sessionCookie,
+          undefined,
+          KULON_ROUTE_CONTEXTS.quizIndex,
+        );
+        return parseQuizIndex(html, courseId, courseName);
+      });
     } catch (error) {
       // See fetchAssignmentIndex: do not swallow typed session or gateway
       // failures during the aggregate refresh.

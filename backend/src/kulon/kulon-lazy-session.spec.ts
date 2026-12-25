@@ -5,7 +5,7 @@ import { KulonUpstreamSession } from './kulon-upstream.session';
 import type { SessionStore } from '../session/session-store';
 
 const GEN = 'a'.repeat(32);
-const ref = { sub: 'u1', sessionGeneration: GEN };
+const ref = { sub: 'u1', clientId: 'client-a', sessionGeneration: GEN };
 
 /** Empty enrolment: the cold path completes without per-course page fetches. */
 function timelineAjax(): Promise<unknown> {
@@ -22,6 +22,7 @@ describe('KulonService lazy session resolution on cache hit', () => {
     store = {
       getIfGeneration: jest.fn().mockResolvedValue({
         identity: 'u1',
+        clientId: 'client-a',
         kulonCookie: 'MoodleSession=AAA',
         siapCookie: '',
         ssoCookie: '',
