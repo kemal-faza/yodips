@@ -438,27 +438,28 @@ export class KulonService {
     }
     const scope: KulonScope = { kind: 'session', ref };
     return this.courseFlight.run(flightKeyForSession(ref, 'courses'), async () => {
-      const { cookie: sessionCookie, sesskey } =
-        await this.requireKulonAjaxForSession(ref);
+      // Session is resolved inside the loader so a fresh cache hit never
+      // touches Redis/sesskey resolution.
+      const load = async () => {
+        const { cookie: sessionCookie, sesskey } =
+          await this.requireKulonAjaxForSession(ref);
+        return this.fetchCourses(
+          sessionCookie,
+          sesskey,
+          scope,
+          { withLecturers: true, withProgress: true },
+          ref,
+        );
+      };
       if (this.cache) {
         const { value } = await this.cache.getStale<KulonCourse[]>(
           kulonCacheKey(scope, 'courses'),
-          () =>
-            this.fetchCourses(
-              sessionCookie,
-              sesskey,
-              scope,
-              { withLecturers: true, withProgress: true },
-              ref,
-            ),
+          load,
           swrWindow('KULON_COURSES'),
         );
         return value;
       }
-      return this.fetchCourses(sessionCookie, sesskey, scope, {
-        withLecturers: true,
-        withProgress: true,
-      }, ref);
+      return load();
     });
   }
 
@@ -508,33 +509,26 @@ export class KulonService {
     }
     const scope: KulonScope = { kind: 'session', ref };
     return this.courseFlight.run(flightKeyForSession(ref, 'course-summary'), async () => {
-      const { cookie: sessionCookie, sesskey } =
-        await this.requireKulonAjaxForSession(ref);
+      const load = async () => {
+        const { cookie: sessionCookie, sesskey } =
+          await this.requireKulonAjaxForSession(ref);
+        return this.fetchCourses(
+          sessionCookie,
+          sesskey,
+          scope,
+          { withLecturers: true, withProgress: false },
+          ref,
+        );
+      };
       if (this.cache) {
         const { value } = await this.cache.getStale<KulonCourse[]>(
           kulonCacheKey(scope, 'courses', 'summary'),
-          () =>
-            this.fetchCourses(
-              sessionCookie,
-              sesskey,
-              scope,
-              {
-                withLecturers: true,
-                withProgress: false,
-              },
-              ref,
-            ),
+          load,
           swrWindow('KULON_COURSES'),
         );
         return value;
       }
-      return this.fetchCourses(
-        sessionCookie,
-        sesskey,
-        scope,
-        { withLecturers: true, withProgress: false },
-        ref,
-      );
+      return load();
     });
   }
 
@@ -729,17 +723,20 @@ export class KulonService {
     }
     const scope: KulonScope = { kind: 'session', ref };
     return this.allAssignmentsFlight.run(flightKeyForSession(ref, 'assignments-all'), async () => {
-      const { cookie: sessionCookie, sesskey } =
-        await this.requireKulonAjaxForSession(ref);
+      const load = async () => {
+        const { cookie: sessionCookie, sesskey } =
+          await this.requireKulonAjaxForSession(ref);
+        return this.fetchAllAssignments(sessionCookie, sesskey, scope);
+      };
       if (this.cache) {
         const { value } = await this.cache.getStale<KulonAssignment[]>(
           kulonCacheKey(scope, 'assignments', 'all'),
-          () => this.fetchAllAssignments(sessionCookie, sesskey, scope),
+          load,
           swrWindow('KULON_ASSIGNMENTS_ALL'),
         );
         return value;
       }
-      return this.fetchAllAssignments(sessionCookie, sesskey, scope);
+      return load();
     });
   }
 
