@@ -66,6 +66,17 @@
             border-radius: 50%;
             animation: spin 0.9s linear infinite;
         }
+        #loader-reload {
+            min-height: 44px;
+            padding: 0 20px;
+            border: 1px solid currentColor;
+            border-radius: 22px;
+            font: inherit;
+            color: inherit;
+            background: transparent;
+            cursor: pointer;
+        }
+        #loader-reload[hidden] { display: none; }
         @keyframes spin { to { transform: rotate(360deg); } }
     </style>
 </head>
@@ -73,7 +84,8 @@
 <canvas id="ComposeTarget"></canvas>
 <div id="loader">
     <div class="spinner"></div>
-    <div>Memuat YoDips…</div>
+    <div id="loader-text" role="status">Memuat YoDips…</div>
+    <button id="loader-reload" type="button" hidden>Muat ulang</button>
 </div>
 <script src="composeApp.js"></script>
 </body>
