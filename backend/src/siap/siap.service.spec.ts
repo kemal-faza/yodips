@@ -599,6 +599,23 @@ describe('SiapService', () => {
       stubPages();
     });
 
+    it('reads angkatan and semester from the cached profile', async () => {
+      cache.getStale.mockImplementation(
+        async (key: string, fetcher: () => Promise<unknown>) => ({
+          value:
+            key === cacheKeyForSession(ref('u1'), 'siap', 'profile')
+              ? { angkatan: '2024', semesterBerjalan: '2026/2027 Ganjil' }
+              : await fetcher(),
+          stale: false,
+        }),
+      );
+      const result = await lecturersSvc().getLecturers(ref('u1'));
+      expect(result.length).toBeGreaterThan(0);
+      expect(global.fetch).toHaveBeenCalledTimes(5); // one page per semester
+      expect(apiMock.fetch).not.toHaveBeenCalled();
+      expect(apiMock.mintToken).not.toHaveBeenCalled();
+    });
+
     it('serves a cached lecturer payload through getStale', async () => {
       const cached = [{ kode: 'MIK1624105', dosen: 'Dr. X' }];
       cache.getStale.mockResolvedValue({ value: cached, stale: false });

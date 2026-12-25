@@ -582,7 +582,8 @@ export class SiapService {
   ): Promise<{ kode: string; dosen: string }[]> {
     this.requireRef(ref);
     const siapCookie = await this.requireSiapCookieForSession(ref);
-    const profile = await this.fetchProfileData(ref);
+    // Cached profile (SWR): only angkatan/semester are needed here.
+    const profile = await this.getProfile(ref);
     const count = currentSemesterCount(
       profile.angkatan,
       profile.semesterBerjalan,
