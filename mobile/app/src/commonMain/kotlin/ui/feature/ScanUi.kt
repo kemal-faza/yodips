@@ -51,12 +51,12 @@ fun scanOutcome(
 ): ScanOutcome =
     when (result) {
         is ApiResult.Success -> {
-            // Hanya status sukses yang eksplisit yang dianggap berhasil; status
-            // kosong/tak dikenal (mis. "fail", "invalid") diperlakukan gagal agar
-            // presensi yang tidak tercatat tidak menampilkan "Berhasil Absen".
+            // Status SIAP tidak konsisten (success/"", "1", "true", ...). Pakai
+            // daftar eksplisit: status sukses terdokumentasi -> sukses; status
+            // gagal eksplisit/pesan gagal -> gagal; sisanya "tidak dikenal" agar
+            // user cek riwayat, bukan false-positive maupun false-negative.
             val status = result.data.status.trim().lowercase()
             val message = result.data.message.orEmpty()
-            val successStatus = status in setOf("success", "sukses", "ok", "berhasil")
             val failureMessage =
                 listOf(
                     "tidak valid",
@@ -69,8 +69,21 @@ fun scanOutcome(
                     "fail",
                     "error",
                 ).any { message.contains(it, ignoreCase = true) }
-            val success = successStatus && !failureMessage
-            ScanOutcome(success = success, message = if (success) "Berhasil Absen" else UserMessages.QR_INVALID)
+            val isSuccessStatus =
+                status in setOf("", "1", "true", "success", "sukses", "ok", "berhasil")
+            val isFailureStatus =
+                status in setOf("0", "false", "error", "gagal", "fail", "failed", "invalid")
+            when {
+                !failureMessage && isSuccessStatus ->
+                    ScanOutcome(success = true, message = "Berhasil Absen")
+                failureMessage || isFailureStatus ->
+                    ScanOutcome(success = false, message = UserMessages.QR_INVALID)
+                else ->
+                    ScanOutcome(
+                        success = false,
+                        message = "Status presensi tidak dikenal. Cek riwayat kehadiran.",
+                    )
+            }
         }
 
         is ApiResult.Error -> {

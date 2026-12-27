@@ -19,10 +19,12 @@ class ScanOutcomeTest {
     }
 
     @Test
-    fun `blank status is not treated as success`() {
-        val out = scanOutcome(ApiResult.Success(KehadiranResponse(status = "", message = null)))
-        assertFalse(out.success)
-        assertEquals("Kode QR tidak valid atau sudah kedaluwarsa.", out.message)
+    fun `documented success statuses blank 1 and true map to Berhasil Absen`() {
+        for (status in listOf("", "1", "true")) {
+            val out = scanOutcome(ApiResult.Success(KehadiranResponse(status = status, message = null)))
+            assertTrue("status '$status' must be success", out.success)
+            assertEquals("Berhasil Absen", out.message)
+        }
     }
 
     @Test
@@ -54,10 +56,11 @@ class ScanOutcomeTest {
     }
 
     @Test
-    fun `unknown status with a success-like message does not pass as success`() {
-        val out = scanOutcome(ApiResult.Success(KehadiranResponse(status = "1", message = "Berhasil absen tersimpan")))
+    fun `unknown status maps to an unknown-status message instead of success or failure`() {
+        val out = scanOutcome(ApiResult.Success(KehadiranResponse(status = "weird", message = "Berhasil absen tersimpan")))
         assertFalse(out.success)
-        assertEquals("Kode QR tidak valid atau sudah kedaluwarsa.", out.message)
+        assertTrue(out.message.contains("tidak dikenal", ignoreCase = true))
+        assertTrue(out.message.contains("riwayat", ignoreCase = true))
     }
 
     @Test
@@ -65,6 +68,7 @@ class ScanOutcomeTest {
         for (status in listOf("fail", "failed", "invalid", "false", "0")) {
             val out = scanOutcome(ApiResult.Success(KehadiranResponse(status = status, message = null)))
             assertFalse("status $status must fail", out.success)
+            assertEquals("Kode QR tidak valid atau sudah kedaluwarsa.", out.message)
         }
     }
 

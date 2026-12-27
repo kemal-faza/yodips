@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { validateEnv } from './env.validation';
 
 // Test fixture only — never a real credential. The inline allow keeps gitleaks
@@ -388,6 +391,34 @@ describe('validateEnv - session keep-alive', () => {
       validateEnv({ ...base, JWT_SECRET: 'a'.repeat(32) }),
     ).toThrow(/JWT_SECRET/);
     expect(validateEnv(base).SESSION_BACKEND).toBe('redis');
+  });
+
+  it('validates REDIS_TLS_CA (PEM atau path file) and parses REDIS_TLS_VERIFY', () => {
+    const base = {
+      SSO_BASE_URL: 'https://sso.undip.ac.id',
+      JWT_SECRET: TEST_JWT_SECRET,
+      SESSION_BACKEND: 'redis',
+      REDIS_URL: 'rediss://u:p@host:6379',
+      SESSION_ENC_KEY: 'k'.repeat(32),
+      NODE_ENV: 'production',
+    };
+    const pem = '-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\n';
+    expect(validateEnv({ ...base, REDIS_TLS_CA: pem }).REDIS_TLS_CA).toBe(pem);
+    const dir = mkdtempSync(join(tmpdir(), 'yodips-ca-'));
+    try {
+      const caFile = join(dir, 'ca.pem');
+      writeFileSync(caFile, pem);
+      expect(validateEnv({ ...base, REDIS_TLS_CA: caFile }).REDIS_TLS_CA).toBe(caFile);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    expect(validateEnv({ ...base, REDIS_TLS_VERIFY: 'true' }).REDIS_TLS_VERIFY).toBe(true);
+    expect(validateEnv({ ...base, REDIS_TLS_VERIFY: 'false' }).REDIS_TLS_VERIFY).toBe(false);
+    expect(() => validateEnv({ ...base, REDIS_TLS_VERIFY: 'yes' })).toThrow();
+    expect(() => validateEnv({ ...base, REDIS_TLS_CA: 'not-a-cert' })).toThrow(/REDIS_TLS_CA/);
+    expect(() =>
+      validateEnv({ ...base, REDIS_TLS_CA: '-----BEGIN CERTIFICATE-----\ntruncated' }),
+    ).toThrow(/REDIS_TLS_CA/);
   });
 
   it('parses SESSION_LEGACY_CLIENT_ENABLED=false as false', () => {

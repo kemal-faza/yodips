@@ -1,3 +1,4 @@
+import { readFileSync, statSync } from 'fs';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import {
@@ -9,6 +10,7 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
   MinLength,
 } from 'class-validator';
@@ -60,7 +62,28 @@ const BOOLEAN_ENV_KEYS = [
   'NOTIFICATIONS_ENABLED',
   'WEB_PUSH_ENABLED',
   'SESSION_LEGACY_CLIENT_ENABLED',
+  'REDIS_TLS_VERIFY',
 ] as const;
+
+function validateRedisTlsCa(value: string): void {
+  const trimmed = value.trim();
+  if (!trimmed) throw new Error('REDIS_TLS_CA must not be empty when set');
+  let pem = trimmed;
+  if (!trimmed.includes('-----BEGIN CERTIFICATE-----')) {
+    try {
+      if (!statSync(trimmed).isFile()) throw new Error('not a file');
+      pem = readFileSync(trimmed, 'utf8');
+    } catch {
+      throw new Error('REDIS_TLS_CA must be a PEM certificate or a readable file path');
+    }
+  }
+  if (
+    !pem.includes('-----BEGIN CERTIFICATE-----') ||
+    !pem.includes('-----END CERTIFICATE-----')
+  ) {
+    throw new Error('REDIS_TLS_CA must contain a PEM certificate');
+  }
+}
 
 export class EnvConfig {
   @IsEnum(Env)
@@ -165,6 +188,17 @@ export class EnvConfig {
   @IsOptional()
   @IsString()
   REDIS_URL?: string;
+
+  /** CA Redis ber-TLS: isi PEM atau path file PEM; mengaktifkan verifikasi CA. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(65536)
+  REDIS_TLS_CA?: string;
+
+  /** Opt-in strict TLS dengan system CA (Heroku self-signed butuh REDIS_TLS_CA). */
+  @IsOptional()
+  @IsBoolean()
+  REDIS_TLS_VERIFY: boolean = false;
 
   @IsOptional()
   @Min(60000)
@@ -325,6 +359,10 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     throw new Error(
       errors.map((e) => JSON.stringify(e.constraints)).join(', '),
     );
+  }
+
+  if (validated.REDIS_TLS_CA !== undefined) {
+    validateRedisTlsCa(validated.REDIS_TLS_CA);
   }
 
   if (validated.NODE_ENV === Env.Production) {

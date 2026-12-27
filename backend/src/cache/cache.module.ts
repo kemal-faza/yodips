@@ -5,7 +5,7 @@ import { TELEMETRY_RUNTIME, type TelemetryRuntime } from '../observability/telem
 import { DataCache } from './data-cache';
 import { InMemoryDataCache } from './in-memory-data.cache';
 import { RedisDataCache } from './redis-data.cache';
-import { buildRedisClient } from '../common/build-redis-client';
+import { buildRedisClient, redisTlsOptionsFromConfig } from '../common/build-redis-client';
 
 export async function createDataCache(
   config: ConfigService,
@@ -22,7 +22,7 @@ export async function createDataCache(
   const encKey = config.get<string>('SESSION_ENC_KEY');
   if (!encKey)
     throw new Error('SESSION_BACKEND=redis but SESSION_ENC_KEY is not set');
-  const client = buildRedisClient(url);
+  const client = buildRedisClient(url, redisTlsOptionsFromConfig(config));
   await client.connect();
   await client.ping();
   return new RedisDataCache(client, ttlMs, runtime, encKey);
