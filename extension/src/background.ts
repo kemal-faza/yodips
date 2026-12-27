@@ -25,6 +25,8 @@ import {
   SSO_LOGIN_URL,
   buildKulonTicketUrl,
   buildSiapTicketUrl,
+  isAllowedAppOrigin,
+  isAllowedBackendUrl,
 } from "./core/urls.js";
 import type { HandoffRaw, Service, OutboundStatus } from "./core/contract.js";
 import { createLifecycleCoordinator } from "./core/single-flight.js";
@@ -97,20 +99,46 @@ async function tabAlive(tabId: number | null): Promise<boolean> {
  * Resolving the store from the tab's owns-store fixes cookie detection,
  * handoff body, and cookie clearing for incognito logins.
  */
+const ALLOWED_COOKIE_DOMAINS = [
+  "undip.ac.id",
+  "microsoftonline.com",
+  "login.live.com",
+];
+
+/** Query only the cookie domains the handoff ever reads (not the whole store). */
+async function getAllowedCookies(
+  storeId?: string,
+): Promise<chrome.cookies.Cookie[]> {
+  const batches = await Promise.all(
+    ALLOWED_COOKIE_DOMAINS.map((domain) =>
+      chrome.cookies
+        .getAll(storeId ? { domain, storeId } : { domain })
+        .catch(() => [] as chrome.cookies.Cookie[]),
+    ),
+  );
+  const unique = new Map<string, chrome.cookies.Cookie>();
+  for (const cookie of batches.flat()) {
+    const key = `${cookie.storeId ?? ""}|${cookie.domain}|${cookie.path ?? "/"}|${cookie.name}`;
+    if (!unique.has(key)) unique.set(key, cookie);
+  }
+  return [...unique.values()];
+}
+
 async function getFlowCookies(
   tabId: number | null,
 ): Promise<chrome.cookies.Cookie[]> {
   try {
     const stores = await chrome.cookies.getAllCookieStores();
     const storeId = cookieStoreForTab(stores, tabId);
-    return await chrome.cookies.getAll(storeId ? { storeId } : {});
+    return await getAllowedCookies(storeId);
   } catch {
     return [];
   }
 }
 async function getServerUrl(): Promise<string> {
   const res = await chrome.storage.sync.get(SERVER_KEY);
-  return (res[SERVER_KEY] as string) || DEFAULT_SERVER_URL;
+  const stored = ((res[SERVER_KEY] as string) || "").trim();
+  return stored || DEFAULT_SERVER_URL;
 }
 
 const activeRenewalCancels = new Set<() => void>();
@@ -121,7 +149,7 @@ async function readRenewalCookie(service: RenewableService, appTabId: number): P
   const stores = await chrome.cookies.getAllCookieStores();
   const store = stores.find((candidate) => candidate.tabIds.includes(appTabId));
   if (!store) throw new Error('Cookie store unavailable');
-  const cookies = await chrome.cookies.getAll({ storeId: store.id });
+  const cookies = await getAllowedCookies(store.id);
   const body = buildHandoffBody(cookies);
   return service === 'kulon' ? body.kulonCookie : body.siapCookie;
 }
@@ -433,7 +461,12 @@ async function postHandoffDecision(_state: FlowState): Promise<FlowEvent> {
     "[Undip SSO] handoff cookie names",
     JSON.stringify(cookieNamesDiag(cookies)),
   );
-  const serverUrl = (await getServerUrl()).replace(/\/+$/, "");
+  const configured = await getServerUrl();
+  if (!isAllowedBackendUrl(configured)) {
+    console.error("[Undip SSO] serverUrl outside allowlist rejected");
+    return { type: "HANDOFF_ERROR", message: "URL server tidak diizinkan." };
+  }
+  const serverUrl = configured.replace(/\/+$/, "");
   const raw = await fetchHandoff(
     `${serverUrl}/api/auth/session/handoff`,
     buildHandoffBody(cookies),
@@ -554,6 +587,13 @@ const runFlow = createSerializedFlowRunner(async (ev) => {
 chrome.runtime.onMessageExternal.addListener(
   (message, sender, sendResponse) => {
     const action = (message as { action?: string })?.action;
+    if (
+      action !== "ping" &&
+      !isAllowedAppOrigin(sender?.url ?? "")
+    ) {
+      sendResponse({ status: "error", message: "Origin tidak diizinkan" });
+      return false;
+    }
     let messageEpoch: number;
     if (action === "logout") {
       lifecycle.invalidate();

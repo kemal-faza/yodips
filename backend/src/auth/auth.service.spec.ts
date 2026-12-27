@@ -118,6 +118,7 @@ const mockJwt = {
 const mockConfig = {
   get: jest.fn((k: string) => {
     const map: Record<string, string> = {
+      NODE_ENV: 'development',
       SSO_LOGIN_URL: 'https://sso.undip.ac.id/auth/user/login',
       SSO_DASHBOARD_URL: 'https://sso.undip.ac.id/pages/dashboard',
       CHROME_PROFILE_DIR: '/tmp/sso-chrome-profile',
@@ -254,6 +255,7 @@ describe('LegacyAuthService.captureSsoSession', () => {
     // handed another user's stored session+JWT (the HIGH #1 leak).
     const originalGet = mockConfig.get;
     const map: Record<string, string> = {
+      NODE_ENV: 'development',
       SSO_LOGIN_URL: 'https://sso.undip.ac.id/auth/user/login',
       SSO_DASHBOARD_URL: 'https://sso.undip.ac.id/pages/dashboard',
       CHROME_PROFILE_DIR: '/tmp/sso-chrome-profile',
@@ -905,7 +907,7 @@ describe('AuthService.handleSessionHandoff', () => {
       kulonCookie: 'MoodleSession=K',
       siapCookie: 'ci_session_x=K',
       identity: '24060121130000',
-    });
+    } as any);
     expect(res.hasSiap).toBe(false);
     expect(mockSiap.checkSessionValid).toHaveBeenCalledWith('ci_session_x=K');
   });
@@ -926,7 +928,7 @@ describe('AuthService.handleSessionHandoff', () => {
       kulonCookie: 'MoodleSession=K',
       siapCookie: 'ci_session_x=STALE',
       identity: '24060121130000',
-    });
+    } as any);
     expect(res.hasSiap).toBe(false);
     const stored = readSession('24060121130000', 'client-a');
     expect(stored).not.toBeNull();
@@ -947,7 +949,7 @@ describe('AuthService.handleSessionHandoff', () => {
       kulonCookie: 'MoodleSession=K',
       siapCookie: 'ci_session_x=VALID',
       identity: '24060121130000',
-    });
+    } as any);
     expect(res.hasSiap).toBe(true);
     const stored = readSession('24060121130000', 'client-a');
     expect(stored.siapCookie).toBe('ci_session_x=VALID');
@@ -964,7 +966,7 @@ describe('AuthService.handleSessionHandoff', () => {
       kulonCookie: 'MoodleSession=K',
       siapCookie: 'ci_session_x=VALID',
       identity: '24060121130000',
-    });
+    } as any);
     const stored = readSession('24060121130000', 'client-a');
     expect(stored.emailSso).toBe('anonim.sso@students.undip.ac.id');
     expect(mockSiap.fetchProfile).toHaveBeenCalledWith('ci_session_x=VALID');
@@ -981,7 +983,7 @@ describe('AuthService.handleSessionHandoff', () => {
       kulonCookie: 'MoodleSession=K',
       siapCookie: 'ci_session_x=VALID',
       identity: '24060121130000',
-    });
+    } as any);
     expect(res.hasSiap).toBe(true);
     const stored = readSession('24060121130000', 'client-a');
     expect(stored.emailSso).toBeUndefined(); // omitted; resolveSiapIdentity will fallback-scrape
@@ -1261,6 +1263,26 @@ describe('AuthService.me', () => {
     // Probe should run once per service, cached for the subsequent calls.
     expect(mockKulon.checkSessionValid).toHaveBeenCalledTimes(1);
     expect(mockSiap.checkSessionValid).toHaveBeenCalledTimes(1);
+  });
+
+  it('stores hashed probe-cache keys (raw cookies never appear in the map)', async () => {
+    seedSession('24060121130000', 'client-a', {
+      identity: '24060121130000',
+      ssoCookie: 'sso=x',
+      microsoftCookie: '',
+      kulonCookie: 'kulon=y',
+      siapCookie: 'ci_session_x=K',
+      capturedAt: Date.now(),
+      sessionGeneration: GEN_1,
+    });
+    mockKulon.checkSessionValid.mockResolvedValue({ valid: true, reason: 'ok' });
+    mockSiap.checkSessionValid.mockResolvedValue({ valid: true, reason: 'ok' });
+    const svc = makeService();
+    await svc.me({ clientId: 'client-a', sub: '24060121130000', sessionGeneration: GEN_1 });
+    const keys = [...(svc as any).probeCache.keys()].join('\n');
+    expect(keys).not.toContain('kulon=y');
+    expect(keys).not.toContain('ci_session_x=K');
+    expect((svc as any).probeCache.size).toBe(2);
   });
 
   it('emits plain probe read events, writes the probe cache, and expires by wall time', async () => {

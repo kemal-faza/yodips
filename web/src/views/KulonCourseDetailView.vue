@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useKulonStore } from '../stores/kulon';
 import { useKulonSession } from '../composables/useKulonSession';
 import { isCacheStaleError } from '../api/cache';
+import { safeKulonUrl } from '../lib/kulon-url';
 import DetailPanel from '../components/DetailPanel.vue';
 import KulonLoginAlert from '../components/KulonLoginAlert.vue';
 import { Button } from '@/components/ui/button';
@@ -205,8 +206,9 @@ function openItem(item: CourseContentItem) {
       submissionStatus: full?.submissionStatus,
     };
     panelOpen.value = true;
-  } else if (item.url) {
-    window.open(item.url, '_blank', 'noopener,noreferrer');
+  } else {
+    const url = safeKulonUrl(item.url);
+    if (url) window.open(url, '_blank', 'noopener,noreferrer');
   }
 }
 

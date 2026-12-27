@@ -241,7 +241,7 @@ describe('KulonService SWR course refresh', () => {
                 expect.objectContaining({
                   kind: 'file',
                   name: 'Read syllabus',
-                  url: '/mod/resource/view.php?id=42',
+                  url: 'https://kulon2.undip.ac.id/mod/resource/view.php?id=42',
                   cmid: 42,
                 }),
               ],

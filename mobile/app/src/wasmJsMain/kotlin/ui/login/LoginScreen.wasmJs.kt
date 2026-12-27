@@ -106,6 +106,7 @@ fun LoginScreen(
 ) {
     var mode by remember { mutableStateOf(LoginMode.Landing) }
     var code by remember { mutableStateOf("") }
+    var fromDeepLink by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var consent by remember { mutableStateOf(jsReadConsent() == CONSENT_VERSION) }
@@ -177,11 +178,14 @@ fun LoginScreen(
         }
     }
 
-    // Deep link ?pair=CODE: langsung ke mode kode, tanpa kamera.
+    // Deep link ?pair=CODE: langsung ke mode kode, tanpa kamera. Kode dari URL
+    // TIDAK auto-submit — pengguna wajib menekan konfirmasi eksplisit
+    // (perlindungan login CSRF/session fixation).
     LaunchedEffect(Unit) {
         val raw = jsUrlSearchParams("pair") ?: return@LaunchedEffect
         val normalized = extractPairCode(raw) ?: return@LaunchedEffect
         code = normalized
+        fromDeepLink = true
         mode = LoginMode.Code
     }
 
@@ -192,9 +196,10 @@ fun LoginScreen(
         }
     }
 
-    // Auto-submit: hanya saat kode lengkap DAN persetujuan tersimpan.
-    LaunchedEffect(code, consent, mode) {
-        if (mode == LoginMode.Code && consent && code.length == CODE_LEN && !busy) {
+    // Auto-submit hanya untuk kode yang diketik/di-scan manual, BUKAN dari
+    // deep link. Kode deep link butuh klik konfirmasi.
+    LaunchedEffect(code, consent, mode, fromDeepLink) {
+        if (mode == LoginMode.Code && !fromDeepLink && consent && code.length == CODE_LEN && !busy) {
             submit(code)
         }
     }
@@ -276,9 +281,29 @@ fun LoginScreen(
                     OtpCodeInput(
                         code = code,
                         enabled = !busy,
-                        onCodeChange = { code = it },
+                        onCodeChange = {
+                            code = it
+                            fromDeepLink = false
+                        },
                         onDone = { submit(code) },
                     )
+                    if (fromDeepLink && code.length == CODE_LEN) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "Kode dari tautan. Konfirmasi untuk masuk dengan kode ini.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                fromDeepLink = false
+                                submit(code)
+                            },
+                            enabled = consent && !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Masuk dengan kode ini") }
+                    }
                     Spacer(Modifier.height(20.dp))
                     if (!consent) {
                         ConsentRow(
@@ -320,6 +345,7 @@ fun LoginScreen(
                 } else {
                     jsSetCameraOk()
                     code = normalized
+                    fromDeepLink = false
                 }
                 mode = LoginMode.Code
             }

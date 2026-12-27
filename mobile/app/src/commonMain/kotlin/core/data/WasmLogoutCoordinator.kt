@@ -16,13 +16,10 @@ import kotlinx.coroutines.CancellationException
  *    exactly like the Android push path.
  *  - [localCleanup] is SUSPENDING (`suspend () -> Unit`, awaited inline by
  *    [SessionLogout] under NonCancellable) and runs LAST: history clear is
- *    only SCHEDULED (IndexedDB suspends), while the persisted JWT is removed
- *    SYNCHRONOUSLY inline via [Ops.clearPersistedCredentialsImmediately]
- *    BEFORE the first suspension point and BEFORE [Ops.showLoggedOutUi]
- *    flips the UI — the synchronous removal never awaits anything, so no
- *    cancellation can interleave between it and the call, and a scheduled
- *    clear would let the logged-out UI outrun the localStorage removal (a
- *    kill/restart in between resurrects the session). Production
+ *    AWAITED (IndexedDB suspends) before the UI flips, while the persisted JWT
+ *    is removed SYNCHRONOUSLY inline via
+ *    [Ops.clearPersistedCredentialsImmediately] and push local state is cleared
+ *    before [Ops.showLoggedOutUi] flips the UI. Production
  *    `TokenStore.wasmJs.clear()` delegates to the same `clearImmediately()`
  *    primitive, so both paths remove identical state.
  *
@@ -36,7 +33,7 @@ class WasmLogoutCoordinator(private val ops: Ops) {
         fun isPushSupported(): Boolean
         suspend fun unregisterWebPushOnServer()
         suspend fun unsubscribeWebPushInBrowser()
-        fun scheduleHistoryClear()
+        suspend fun scheduleHistoryClear()
         fun clearAuthToken()
         fun clearPersistedCredentialsImmediately()
         fun showLoggedOutUi()
@@ -61,6 +58,8 @@ class WasmLogoutCoordinator(private val ops: Ops) {
     }
 
     suspend fun localCleanup() {
+        // Awaited (under NonCancellable) so a tab closed right after logout
+        // cannot leave the plaintext notification history behind.
         ops.scheduleHistoryClear()
         ops.clearAuthToken()
         // SYNCHRONOUS persisted-JWT removal: this call itself never suspends

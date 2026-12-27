@@ -14,8 +14,8 @@ private val HISTORY_KEY = stringPreferencesKey("received")
 /**
  * DataStore-backed [NotificationHistoryStore]. Serializes the list to one
  * string per write; reads decode (or fall back to empty on a corrupt/legacy
- * value). Non-PII (title/body/target) — not encrypted, mirroring the FCM-token
- * plaintext policy in PushGraph.
+ * value). Contains academic notification titles/bodies (PII-adjacent) and is
+ * not encrypted at rest; cleared on logout via [clear].
  */
 class DataStoreNotificationHistoryStore(
     private val context: Context,

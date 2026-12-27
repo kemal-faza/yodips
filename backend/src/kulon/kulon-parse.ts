@@ -550,6 +550,37 @@ export function extractName(html: string): string {
   return match[1].replace(/<[^>]*>/g, '').trim();
 }
 
+const KULON_HOST = 'kulon2.undip.ac.id';
+const KULON_BASE_URL = `https://${KULON_HOST}`;
+
+/**
+ * Normalize and allowlist content URLs from Kulon HTML/JSON. Only https on the
+ * Kulon host (or a single-slash relative path, resolved against Kulon) is
+ * accepted; javascript:/data:/other hosts are rejected.
+ */
+export function sanitizeKulonUrl(raw: string): string | null {
+  if (typeof raw !== 'string') return null;
+  const value = raw.trim();
+  if (!value || /[\x00-\x20\x7f]/.test(value)) return null;
+  if (value.startsWith('/') && !value.startsWith('//')) {
+    return `${KULON_BASE_URL}${value}`;
+  }
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== 'https:' ||
+      url.hostname.toLowerCase() !== KULON_HOST ||
+      url.username ||
+      url.password
+    ) {
+      return null;
+    }
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 export function extractFiles(html: string): KulonFile[] {
   const regex =
     /<a[^>]+href="([^"]*\/pluginfile\.php\/[^"]*)"[^>]*>([\s\S]*?)<\/a>/gi;
@@ -557,7 +588,9 @@ export function extractFiles(html: string): KulonFile[] {
   let m: RegExpExecArray | null;
   while ((m = regex.exec(html)) !== null) {
     if (m[1].includes('/theme/')) continue;
-    result.push({ name: m[2].replace(/<[^>]*>/g, '').trim(), url: m[1] });
+    const url = sanitizeKulonUrl(m[1]);
+    if (!url) continue;
+    result.push({ name: m[2].replace(/<[^>]*>/g, '').trim(), url });
   }
   return result;
 }
@@ -636,7 +669,9 @@ export function parseContentHtml(
     const wrapper = im[2];
     const link = wrapper.match(linkRe);
     if (!link) continue;
-    const base = { name, url: link[1], cmid: Number(link[3]) };
+    const safeUrl = sanitizeKulonUrl(link[1]);
+    if (!safeUrl) continue;
+    const base = { name, url: safeUrl, cmid: Number(link[3]) };
     const kind = moduleKind(link[2]);
     const icon = wrapper.match(iconRe);
     // Bucket ke section header terakhir sebelum posisi item ini.
@@ -716,7 +751,7 @@ export function mapCourseStateJson(raw: any, courseId: number): KulonCourseConte
     const kind = moduleKind(cm.module);
     const base = {
       name: cm.name ?? '',
-      url: cm.url ?? '',
+      url: sanitizeKulonUrl(cm.url ?? '') ?? '',
       cmid: Number(cm.id),
     };
     if (kind === 'file') {

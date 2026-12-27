@@ -26,7 +26,7 @@ function hostFor() {
       getRequest: () => request,
     }),
   } as unknown as ArgumentsHost;
-  return { host, status, json };
+  return { host, status, json, request };
 }
 
 function bodyOf(json: jest.Mock): Record<string, unknown> {
@@ -56,6 +56,16 @@ describe('AllExceptionsFilter', () => {
       code: 'EXPIRED_CODE',
       statusCode: 400,
     });
+  });
+
+  it('logs only the pathname, never the query string (pairing codes/tokens)', () => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const { host, request } = hostFor();
+    request.originalUrl = '/api/auth/pair/status?code=ABCD1234';
+    new AllExceptionsFilter().catch(new Error('boom'), host);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('/api/auth/pair/status'), expect.anything());
+    expect(JSON.stringify(error.mock.calls)).not.toContain('ABCD1234');
+    expect(JSON.stringify(error.mock.calls)).not.toContain('code=');
   });
 
   it('replaces a validation array with human copy', () => {

@@ -4,3 +4,4 @@ dist/
 # vue-tsc build-mode emissions (should not be tracked)
 src/**/*.js
 *.js
+!public/theme.js

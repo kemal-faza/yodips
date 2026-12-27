@@ -5,6 +5,7 @@ import ac.undip.sso.core.network.ApiResult
 import ac.undip.sso.core.network.KulonAssignment
 import ac.undip.sso.core.network.KulonAssignmentDetail
 import ac.undip.sso.core.network.UpstreamSessionService
+import ac.undip.sso.core.network.isAllowedKulonUrl
 import ac.undip.sso.ui.common.LoadableData
 import ac.undip.sso.ui.theme.AppCard
 import ac.undip.sso.ui.theme.AppElevation
@@ -91,7 +92,10 @@ fun AssignmentDetailScreen(
                     FilesCard(detail.files)
                 }
                 Button(
-                    onClick = { uriHandler.openUri(detail.kulonUrl) },
+                    onClick = {
+                        if (isAllowedKulonUrl(detail.kulonUrl)) uriHandler.openUri(detail.kulonUrl)
+                    },
+                    enabled = isAllowedKulonUrl(detail.kulonUrl),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Buka di Kulon →")
@@ -212,7 +216,7 @@ private fun FilesCard(files: List<ac.undip.sso.core.network.KulonFile>) {
             )
             Spacer(Modifier.height(8.dp))
             files.forEach { f ->
-                val url = f.url.takeIf { it.isNotBlank() }
+                val url = f.url.takeIf { isAllowedKulonUrl(it) }
                 Row(
                     Modifier
                         .fillMaxWidth()

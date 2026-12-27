@@ -124,6 +124,12 @@ describe('SiapController', () => {
     expect(mockSiap.markKehadiran).toHaveBeenCalledWith(REF, 'qrcode123');
   });
 
+  it('markKehadiran dibatasi 10 request per menit', () => {
+    expect(
+      Reflect.getMetadata('THROTTLER:LIMITdefault', SiapController.prototype.markKehadiran),
+    ).toBe(10);
+  });
+
   it('throws 400 when token QR missing', async () => {
     await expect(
       controller.markKehadiran({ user } as any, {} as any),

@@ -51,19 +51,26 @@ fun scanOutcome(
 ): ScanOutcome =
     when (result) {
         is ApiResult.Success -> {
-            // SIAP's success `status` is not a stable literal (observed "", "success",
-            // "Sukses", "OK", "Berhasil", ...). Default to SUCCESS and only report a
-            // failure when the response explicitly flags an error, so a genuinely
-            // recorded absence is never shown as a failed scan.
+            // Hanya status sukses yang eksplisit yang dianggap berhasil; status
+            // kosong/tak dikenal (mis. "fail", "invalid") diperlakukan gagal agar
+            // presensi yang tidak tercatat tidak menampilkan "Berhasil Absen".
             val status = result.data.status.trim().lowercase()
             val message = result.data.message.orEmpty()
-            val explicitFailure =
-                status in setOf("error", "gagal", "false", "0") ||
-                    message.contains("tidak valid", ignoreCase = true) ||
-                    message.contains("expired", ignoreCase = true) ||
-                    message.contains("kedaluwarsa", ignoreCase = true) ||
-                    message.contains("gagal", ignoreCase = true)
-            ScanOutcome(success = !explicitFailure, message = if (explicitFailure) UserMessages.QR_INVALID else "Berhasil Absen")
+            val successStatus = status in setOf("success", "sukses", "ok", "berhasil")
+            val failureMessage =
+                listOf(
+                    "tidak valid",
+                    "expired",
+                    "kedaluwarsa",
+                    "gagal",
+                    "sudah digunakan",
+                    "sudah dipakai",
+                    "invalid",
+                    "fail",
+                    "error",
+                ).any { message.contains(it, ignoreCase = true) }
+            val success = successStatus && !failureMessage
+            ScanOutcome(success = success, message = if (success) "Berhasil Absen" else UserMessages.QR_INVALID)
         }
 
         is ApiResult.Error -> {

@@ -10,6 +10,7 @@ import ac.undip.sso.core.network.SessionExpiredEvents
 import ac.undip.sso.core.push.IdbNotificationHistoryStore
 import ac.undip.sso.core.push.PushSettingsController
 import ac.undip.sso.core.push.PushState
+import ac.undip.sso.core.push.clearPushLocalStorage
 import ac.undip.sso.core.push.PushSubscriptionManager
 import ac.undip.sso.core.push.StoredNotification
 import ac.undip.sso.core.push.normalizeNavTarget
@@ -160,10 +161,10 @@ fun AppRoot(themeController: ThemeController) {
                     PushSubscriptionManager.unsubscribe()
                 }
 
-                override fun scheduleHistoryClear() {
-                    // SUSPENDING (IndexedDB) so it is SCHEDULED on the
-                    // existing surviving GlobalScope (best-effort).
-                    GlobalScope.launch { runCatching { history.clear() } }
+                override suspend fun scheduleHistoryClear() {
+                    // Awaited by SessionLogout under NonCancellable: the tab
+                    // cannot close leaving plaintext history behind.
+                    runCatching { history.clear() }
                 }
 
                 override fun clearAuthToken() {
@@ -177,6 +178,7 @@ fun AppRoot(themeController: ThemeController) {
                     // the session). tokenStore.clear() delegates to the same
                     // primitive, so both paths remove identical state.
                     tokenStore.clearImmediately()
+                    clearPushLocalStorage()
                 }
 
                 override fun showLoggedOutUi() {

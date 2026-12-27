@@ -28,11 +28,11 @@ describe('isTlsUrl', () => {
 });
 
 describe('buildRedisClient', () => {
-  it('menambah tls.rejectUnauthorized=false untuk rediss:// (Heroku Redis self-signed)', () => {
+  it('memakai tls.rejectUnauthorized=true untuk rediss:// (verifikasi sertifikat tetap aktif)', () => {
     const client = buildRedisClient('rediss://u:p@host:6379') as unknown as {
       capturedOptions: Record<string, unknown>;
     };
-    expect(client.capturedOptions.tls).toEqual({ rejectUnauthorized: false });
+    expect(client.capturedOptions.tls).toEqual({ rejectUnauthorized: true });
   });
 
   it('TIDAK menambah opsi tls untuk redis:// (tanpa TLS)', () => {

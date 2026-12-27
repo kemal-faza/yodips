@@ -1,11 +1,33 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { generateTicket, buildKulonTicketUrl, buildSiapTicketUrl, DEFAULT_SERVER_URL } from './urls.js';
+import { generateTicket, buildKulonTicketUrl, buildSiapTicketUrl, DEFAULT_SERVER_URL, isAllowedBackendUrl, isAllowedAppOrigin } from './urls.js';
 
 describe('DEFAULT_SERVER_URL', () => {
   it('menunjuk backend produksi — default localhost membuat install CWS baru gagal fetch', () => {
     expect(DEFAULT_SERVER_URL).toBe('https://backend.crunchy.my.id');
+  });
+});
+
+describe('allowlist URL extension', () => {
+  it('backend hanya prod atau localhost dev', () => {
+    expect(isAllowedBackendUrl('https://backend.crunchy.my.id')).toBe(true);
+    expect(isAllowedBackendUrl('http://localhost:3000')).toBe(true);
+    expect(isAllowedBackendUrl('http://127.0.0.1:3000')).toBe(true);
+    expect(isAllowedBackendUrl('https://attacker.example')).toBe(false);
+    expect(isAllowedBackendUrl('http://backend.crunchy.my.id')).toBe(false);
+    expect(isAllowedBackendUrl('https://backend.crunchy.my.id.evil.example')).toBe(false);
+    expect(isAllowedBackendUrl('https://user:pass@backend.crunchy.my.id')).toBe(false);
+    expect(isAllowedBackendUrl('https://backend.crunchy.my.id/path')).toBe(false);
+    expect(isAllowedBackendUrl('not a url')).toBe(false);
+  });
+
+  it('app origin hanya app prod atau localhost dev', () => {
+    expect(isAllowedAppOrigin('https://sso.crunchy.my.id/login')).toBe(true);
+    expect(isAllowedAppOrigin('http://localhost:5173/login')).toBe(true);
+    expect(isAllowedAppOrigin('http://127.0.0.1:5173/')).toBe(true);
+    expect(isAllowedAppOrigin('https://attacker.example/')).toBe(false);
+    expect(isAllowedAppOrigin('')).toBe(false);
   });
 });
 

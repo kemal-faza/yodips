@@ -1,4 +1,5 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'crypto';
 import Redis from 'ioredis';
 import { createKeyedSingleFlight, type OwnedFlight } from '../common/single-flight';
 import {
@@ -34,7 +35,10 @@ export interface RedisEnvelope<T> {
   ex: number;
 }
 
-function parseEnvelope<T>(raw: string): RedisEnvelope<T> | undefined {
+const CACHE_CIPHER_PREFIX = 'v1:';
+const CACHE_IV_LEN = 12;
+
+function parseEnvelopeJson<T>(raw: string): RedisEnvelope<T> | undefined {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null) return undefined;
@@ -62,13 +66,54 @@ export class RedisDataCache extends DataCache implements OnModuleDestroy {
   private readonly swrFlight = createKeyedSingleFlight<unknown>();
   /** Per-key timestamp until which background refresh attempts are suppressed. */
   private readonly refreshHold = new Map<string, number>();
+  private readonly cacheKey: Buffer | null;
 
   constructor(
     private readonly client: Redis,
     private readonly defaultTtlMs: number,
     private readonly runtime: TelemetryRuntime = createNoopTelemetryRuntime(),
+    encKey?: string,
   ) {
     super();
+    this.cacheKey = encKey
+      ? scryptSync(encKey, 'yodips-cache', 32)
+      : null;
+  }
+
+  private decodeEnvelope<T>(raw: string): RedisEnvelope<T> | undefined {
+    if (!raw.startsWith(CACHE_CIPHER_PREFIX)) {
+      // Legacy plaintext envelope (pre-encryption): still readable until TTL.
+      return parseEnvelopeJson<T>(raw);
+    }
+    if (!this.cacheKey) return undefined;
+    try {
+      const parts = raw.slice(CACHE_CIPHER_PREFIX.length).split(':');
+      if (parts.length !== 3) return undefined;
+      const [ivB64, tagB64, ctB64] = parts;
+      const decipher = createDecipheriv(
+        'aes-256-gcm',
+        this.cacheKey,
+        Buffer.from(ivB64, 'base64'),
+      );
+      decipher.setAuthTag(Buffer.from(tagB64, 'base64'));
+      const plain = Buffer.concat([
+        decipher.update(Buffer.from(ctB64, 'base64')),
+        decipher.final(),
+      ]).toString('utf8');
+      return parseEnvelopeJson<T>(plain);
+    } catch {
+      return undefined;
+    }
+  }
+
+  private encodeEnvelope<T>(env: RedisEnvelope<T>): string {
+    const plain = JSON.stringify(env);
+    if (!this.cacheKey) return plain;
+    const iv = randomBytes(CACHE_IV_LEN);
+    const cipher = createCipheriv('aes-256-gcm', this.cacheKey, iv);
+    const ct = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `${CACHE_CIPHER_PREFIX}${iv.toString('base64')}:${tag.toString('base64')}:${ct.toString('base64')}`;
   }
 
   async get<T>(key: string): Promise<T | null> {
@@ -86,7 +131,7 @@ export class RedisDataCache extends DataCache implements OnModuleDestroy {
       return null;
     }
 
-    const env = parseEnvelope<T>(raw);
+    const env = this.decodeEnvelope<T>(raw);
     if (!env) {
       try {
         await this.deleteMalformed(key);
@@ -109,7 +154,7 @@ export class RedisDataCache extends DataCache implements OnModuleDestroy {
       const env: RedisEnvelope<T> = { v: value, fa: now, ex: now + ttl };
       await this.client.set(
         `${KEY_PREFIX}${key}`,
-        JSON.stringify(env),
+        this.encodeEnvelope(env),
         'EX',
         Math.max(1, ttlSec),
       );
@@ -151,7 +196,7 @@ export class RedisDataCache extends DataCache implements OnModuleDestroy {
 
     const now = this.wallNowMs();
     if (raw != null) {
-      const env = parseEnvelope<T>(raw);
+      const env = this.decodeEnvelope<T>(raw);
       if (env) {
         const age = safeAgeMs(now, env.fa);
         if (age < opts.freshTtlMs) {

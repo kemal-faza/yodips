@@ -74,12 +74,32 @@ function fakeRedis() {
         return [...(sets.get(key) ?? [])];
       },
       async eval(
-        _script: string,
+        script: string,
         _numKeys: number,
-        _key: string,
-        _payloadJson: string,
-        _capStr: string,
+        key: string,
+        arg1: string,
+        arg2?: string,
       ): Promise<string> {
+        expired(key);
+        if (script.includes('-- addDeviceToken')) {
+          const list: string[] = strings.has(key) ? JSON.parse(strings.get(key)!) : [];
+          if (list.includes(arg1)) return 'duplicate';
+          if (list.length >= Number(arg2)) return 'cap-reached';
+          list.push(arg1);
+          strings.set(key, JSON.stringify(list));
+          return 'added';
+        }
+        if (script.includes('-- removeDeviceToken')) {
+          if (!strings.has(key)) return 'missing';
+          const list: string[] = JSON.parse(strings.get(key)!);
+          const rest = list.filter((token) => token !== arg1);
+          if (rest.length === 0) {
+            strings.delete(key);
+            return 'empty';
+          }
+          strings.set(key, JSON.stringify(rest));
+          return 'removed';
+        }
         throw new Error('Redis EVAL must be stubbed by the test');
       },
     },
@@ -118,6 +138,18 @@ describe('RedisNotificationStore', () => {
     expect(await s.tryLockCycle()).toBe(false);
     await s.unlockCycle();
     expect(await s.tryLockCycle()).toBe(true);
+  });
+
+  it('caps device tokens per user and keeps duplicate add idempotent', async () => {
+    const f = fakeRedis();
+    const s = new RedisNotificationStore(f.client as any, () => f.now);
+    for (let i = 0; i < 25; i++) await s.addDeviceToken('u1', `tok-${i}`);
+    const tokens = await s.getDeviceTokens('u1');
+    expect(tokens).toHaveLength(20);
+    expect(tokens[0]).toBe('tok-0');
+    expect(tokens).not.toContain('tok-24');
+    await s.addDeviceToken('u1', 'tok-0');
+    expect(await s.getDeviceTokens('u1')).toHaveLength(20);
   });
 
   it('flag re-login kedaluwarsa setelah 3 hari', async () => {

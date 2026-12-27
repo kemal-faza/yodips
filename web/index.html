@@ -13,15 +13,7 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <script>
-      // FOUC guard: apply the saved/system theme BEFORE the bundle paints.
-      ;(function () {
-        var t = localStorage.getItem('sso_theme');
-        var dark = t ? t === 'dark' : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        if (dark) document.documentElement.classList.add('dark');
-        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-      })();
-    </script>
+    <script src="/theme.js"></script>
     <title>YoDips</title>
   </head>
   <body>

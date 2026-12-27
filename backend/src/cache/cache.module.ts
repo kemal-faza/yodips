@@ -19,10 +19,13 @@ export async function createDataCache(
     return new InMemoryDataCache(ttlMs, runtime);
   const url = config.get<string>('REDIS_URL');
   if (!url) throw new Error('SESSION_BACKEND=redis but REDIS_URL is not set');
+  const encKey = config.get<string>('SESSION_ENC_KEY');
+  if (!encKey)
+    throw new Error('SESSION_BACKEND=redis but SESSION_ENC_KEY is not set');
   const client = buildRedisClient(url);
   await client.connect();
   await client.ping();
-  return new RedisDataCache(client, ttlMs, runtime);
+  return new RedisDataCache(client, ttlMs, runtime, encKey);
 }
 
 @Global()

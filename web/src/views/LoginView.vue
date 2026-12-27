@@ -34,6 +34,9 @@ const pairCode = ref('');
 const pairBusy = ref(false);
 const pairTouched = ref(false);
 const pairSuppressed = ref(false);
+// A code arriving from a `?pair=` deep link must never auto-login: the user
+// confirms with an explicit click (login CSRF/session fixation guard).
+const pairFromLink = ref(false);
 let pairAttemptedFor: string | null = null;
 
 const extInstalled = ref(false);
@@ -187,6 +190,7 @@ async function checkExtension() {
 function onPairInput(event: Event) {
   const raw = (event.target as HTMLInputElement).value;
   const next = extractPairCode(raw) ?? normalizePairCode(raw);
+  pairFromLink.value = false;
   if (next === pairCode.value) return;
   pairCode.value = next;
   if (pairAttemptedFor !== null && pairAttemptedFor !== next) pairAttemptedFor = null;
@@ -212,6 +216,7 @@ async function handlePairLogin() {
 }
 
 watch([pairCode, consentAccepted, pairFormVisible], () => {
+  if (pairFromLink.value) return;
   if (!pairFormVisible.value || !consentAccepted.value || pairBusy.value) return;
   if (pairCode.value.length !== 8) return;
   if (pairAttemptedFor === pairCode.value) return;
@@ -228,6 +233,7 @@ onMounted(async () => {
     const parsed = extractPairCode(rawPair);
     if (parsed) {
       pairCode.value = parsed;
+      pairFromLink.value = true;
       pairOpen.value = true;
     }
   }

@@ -53,7 +53,11 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))),
+      Promise.all(
+        keys
+          .filter((k) => k.startsWith('yodips-app-') && k !== CACHE_NAME)
+          .map((k) => caches.delete(k)),
+      ),
     ).then(() => self.clients.claim()),
   );
 });
@@ -125,7 +129,6 @@ self.addEventListener('push', (event) => {
     title,
     body,
     target: (data.data && data.data.target) || '',
-    payload: JSON.stringify(data.data || {}),
     receivedAt: Date.now(),
   };
   event.waitUntil((async () => {

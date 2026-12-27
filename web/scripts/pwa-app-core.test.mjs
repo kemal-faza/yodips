@@ -115,6 +115,11 @@ describe('buildSwSource', () => {
     expect(src).toContain('Tanpa skipWaiting');
   });
 
+  it('activate hanya menghapus cache PWA yodips-app-* (tidak menyentuh cache SPA root)', () => {
+    const src = buildSwSource([{ url: '/app/index.html', digest: 'cccccccccccccccc' }]);
+    expect(src).toContain("k.startsWith('yodips-app-') && k !== CACHE_NAME");
+  });
+
   it('SW memuat handler push + notificationclick + IndexedDB (tanpa localStorage)', () => {
     const src = buildSwSource([{ url: '/app/a.js', digest: '1111111111111111' }]);
     expect(src).toContain("self.addEventListener('push'");

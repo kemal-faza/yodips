@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { HttpException, HttpStatus } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { ERROR_CODES } from '../common/error-codes';
@@ -27,11 +28,19 @@ import {
 } from '../observability/telemetry';
 import type { CacheReadEventInput } from '../observability/telemetry-contract';
 
+const MAX_PROBE_CACHE_ENTRIES = 1000;
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private readonly probeCache = new Map<string, { valid: boolean; at: number }>();
   private readonly runtime: TelemetryRuntime;
+
+  /** Cookie values never sit in the map key (heap-dump/PII safety). */
+  private probeCacheKey(sub: string, service: string, cookie: string): string {
+    const digest = createHash('sha256').update(cookie, 'utf8').digest('hex');
+    return `${sub}:${service}:${digest}`;
+  }
 
   constructor(
     private readonly sessionStore: SessionStore,
@@ -283,7 +292,7 @@ export class AuthService {
       const current = await readLiveSession(this.sessionStore, ref);
       if (!current) throw sessionDead();
       if (!sameSessionExceptOtherCookie(current, expected, service)) throw upstreamSessionConflict(service);
-      this.probeCache.delete(`${sub}:${service}:${dto.cookie}`);
+      this.probeCache.delete(this.probeCacheKey(sub, service, dto.cookie));
       return { service, status: 'renewed' };
     }
 
@@ -310,7 +319,7 @@ export class AuthService {
     if (outcome === 'dead') throw sessionDead();
     if (outcome === 'conflict') throw upstreamSessionConflict(service);
 
-    this.probeCache.delete(`${sub}:${service}:${dto.cookie}`);
+    this.probeCache.delete(this.probeCacheKey(sub, service, dto.cookie));
     return { service, status: 'renewed' };
   }
 
@@ -486,15 +495,32 @@ export class AuthService {
     cookie: string,
     probe: () => Promise<{ valid: boolean }>,
   ): Promise<boolean> {
-    const cacheKey = `${key}:${cookie}`;
+    // `key` is `${sub}:${service}`; hash the raw cookie instead of embedding it.
+    const sep = key.lastIndexOf(':');
+    const sub = sep >= 0 ? key.slice(0, sep) : '';
+    const service = sep >= 0 ? key.slice(sep + 1) : key;
+    const cacheKey = this.probeCacheKey(sub, service, cookie);
     const started = this.monotonicNowNs();
+    const now = this.runtime.wallNowMs();
     const hit = this.probeCache.get(cacheKey);
-    if (hit && this.runtime.wallNowMs() - hit.at < CachePolicy.AUTH_PROBE) {
+    if (hit && now - hit.at < CachePolicy.AUTH_PROBE) {
       this.emitProbeRead('hit', started);
       return hit.valid;
     }
     this.emitProbeRead('miss', started);
     const result = await probe();
+    if (this.probeCache.size >= MAX_PROBE_CACHE_ENTRIES) {
+      const cutoff = this.runtime.wallNowMs() - CachePolicy.AUTH_PROBE;
+      for (const [k, entry] of this.probeCache) {
+        if (entry.at <= cutoff) this.probeCache.delete(k);
+      }
+      // Still full (all entries fresh): drop oldest to keep a hard bound.
+      while (this.probeCache.size >= MAX_PROBE_CACHE_ENTRIES) {
+        const oldest = this.probeCache.keys().next().value;
+        if (oldest === undefined) break;
+        this.probeCache.delete(oldest);
+      }
+    }
     this.probeCache.set(cacheKey, { valid: result.valid, at: this.runtime.wallNowMs() });
     return result.valid;
   }

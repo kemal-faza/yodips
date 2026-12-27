@@ -1,9 +1,22 @@
 package ac.undip.sso.ui.feature
 
+import ac.undip.sso.core.network.isAllowedKulonUrl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AssignmentDetailHelpersTest {
+    @Test
+    fun `isAllowedKulonUrl only accepts https Kulon host`() {
+        assertTrue(isAllowedKulonUrl("https://kulon2.undip.ac.id/mod/assign/view.php?id=1"))
+        assertTrue(isAllowedKulonUrl("https://kulon2.undip.ac.id"))
+        assertFalse(isAllowedKulonUrl("javascript:alert(1)//pluginfile.php/x"))
+        assertFalse(isAllowedKulonUrl("https://kulon2.undip.ac.id.evil.example/x"))
+        assertFalse(isAllowedKulonUrl("http://kulon2.undip.ac.id/x"))
+        assertFalse(isAllowedKulonUrl("https://user@kulon2.undip.ac.id/x"))
+    }
+
     @Test
     fun `decodeHtmlEntities converts double-encoded amp entity to ampersand`() {
         // "R&amp;amp;D" is what the server-side double-encode produces from "R&D";

@@ -110,6 +110,40 @@ describe("KulonCourseDetailView", () => {
     expect(w.text()).toContain("Tugas A");
   });
 
+  it("does not open unsafe URLs from a non-assignment item", async () => {
+    (api.getCourseContent as any).mockResolvedValue({
+      courseId: 9,
+      sections: [
+        {
+          id: 1,
+          label: "Pertemuan 1",
+          items: [
+            {
+              kind: "url",
+              name: "Evil Link",
+              url: "javascript:alert(1)",
+              cmid: 99,
+            },
+          ],
+        },
+      ],
+    });
+    (api.getCourses as any).mockResolvedValue([]);
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const router = buildRouter(createMemoryHistory());
+    await router.push("/kulon/matakuliah/9");
+    const w = mount(KulonCourseDetailView, { global: { plugins: [router] } });
+    await flushPromises();
+    if (!w.find('[data-test="item-url-99"]').exists()) {
+      await w.find('[data-test="section-toggle-1"]').trigger("click");
+      await flushPromises();
+    }
+    await w.find('[data-test="item-url-99"]').trigger("click");
+    await flushPromises();
+    expect(openSpy).not.toHaveBeenCalled();
+    openSpy.mockRestore();
+  });
+
   it("opens DetailPanel when clicking an assign item", async () => {
     (api.getCourseContent as any).mockResolvedValue(content);
     (api.getCourses as any).mockResolvedValue([]);

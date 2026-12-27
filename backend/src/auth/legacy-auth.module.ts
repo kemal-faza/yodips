@@ -12,7 +12,7 @@ import { LegacyAuthService } from './legacy-auth.service';
 @Module({})
 export class LegacyAuthModule {
   static forRuntime(
-    nodeEnv = process.env.NODE_ENV ?? 'development',
+    nodeEnv = process.env.NODE_ENV ?? 'production',
   ): DynamicModule {
     if (nodeEnv !== 'development' && nodeEnv !== 'test') {
       return { module: LegacyAuthModule };

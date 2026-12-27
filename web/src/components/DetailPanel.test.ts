@@ -105,6 +105,29 @@ describe('DetailPanel', () => {
     expect(bodyText()).toContain('a.pdf');
   });
 
+  it('hides attachment links with unsafe URL schemes', async () => {
+    getAssignmentDetailMock.mockResolvedValue({
+      assignmentId: 42,
+      name: 'Tugas 1',
+      descriptionHtml: '',
+      descriptionMarkdown: '',
+      files: [
+        { name: 'evil.pdf', url: 'javascript:alert(1)//pluginfile.php/x' },
+        { name: 'ok.pdf', url: 'https://kulon2.undip.ac.id/pluginfile.php/1/ok.pdf' },
+      ],
+      submission: { status: 'not_submitted' },
+      kulonUrl: 'https://kulon2.undip.ac.id/mod/assign/view.php?id=777',
+    });
+    mountPanel({ assignment, open: true });
+    await flushPromises();
+    await clickTab(1);
+    expect(bodyText()).toContain('ok.pdf');
+    expect(bodyText()).not.toContain('evil.pdf');
+    expect(
+      bodyEls('a').some((a) => (a.getAttribute('href') ?? '').toLowerCase().startsWith('javascript:')),
+    ).toBe(false);
+  });
+
   it('shows submission status in Submission tab', async () => {
     mountPanel({ assignment, open: true });
     await flushPromises();

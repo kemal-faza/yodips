@@ -19,6 +19,22 @@ export enum Env {
   Test = 'test',
 }
 
+/** Reject the shipped placeholder and trivially weak secrets in production. */
+function isWeakJwtSecret(secret: string): boolean {
+  const normalized = secret.trim().toLowerCase();
+  if (!normalized) return true;
+  if (normalized === 'change-me-in-production-32chars-min') return true;
+  if (
+    normalized.includes('change-me') ||
+    normalized.includes('changeme') ||
+    normalized.includes('placeholder')
+  ) {
+    return true;
+  }
+  // A single repeated character (e.g. 32 x "a") is not a usable secret.
+  return new Set(normalized).size < 8;
+}
+
 /**
  * Parse boolean env vars BEFORE `enableImplicitConversion` touches them.
  *
@@ -48,7 +64,7 @@ const BOOLEAN_ENV_KEYS = [
 
 export class EnvConfig {
   @IsEnum(Env)
-  NODE_ENV: Env = Env.Development;
+  NODE_ENV: Env = Env.Production;
 
   @IsString()
   @IsNotEmpty()
@@ -309,6 +325,15 @@ export function validateEnv(config: Record<string, unknown>): EnvConfig {
     throw new Error(
       errors.map((e) => JSON.stringify(e.constraints)).join(', '),
     );
+  }
+
+  if (validated.NODE_ENV === Env.Production) {
+    if (validated.SESSION_BACKEND !== 'redis') {
+      throw new Error('SESSION_BACKEND must be redis in production');
+    }
+    if (isWeakJwtSecret(validated.JWT_SECRET)) {
+      throw new Error('JWT_SECRET must not use a placeholder or weak value in production');
+    }
   }
 
   if (

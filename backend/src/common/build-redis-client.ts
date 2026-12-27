@@ -11,9 +11,10 @@ export function isTlsUrl(url: string): boolean {
 
 /**
  * Bangun client ioredis dengan konfig fail-fast yang konsisten (dipakai session
- * store & data cache). Untuk `rediss://`, pasang `tls.rejectUnauthorized=false`
- * — koneksi tetap ter-enkripsi (TLS), hanya CA in-house (mis. Heroku Redis)
- * yang tidak divalidasi, sesuai pola koneksi resmi Heroku.
+ * store & data cache). Untuk `rediss://`, verifikasi sertifikat tetap AKTIF
+ * (rejectUnauthorized: true) supaya koneksi tidak rentan MITM. Bila operator
+ * memakai CA internal/self-signed, sediakan CA yang dipercaya lewat
+ * `NODE_EXTRA_CA_CERTS` (atau `REDIS_TLS_CA`), jangan mematikan verifikasi.
  */
 export function buildRedisClient(url: string): Redis {
   const options: Record<string, unknown> = {
@@ -22,7 +23,7 @@ export function buildRedisClient(url: string): Redis {
     lazyConnect: true,
   };
   if (isTlsUrl(url)) {
-    options.tls = { rejectUnauthorized: false };
+    options.tls = { rejectUnauthorized: true };
   }
   return new Redis(url, options);
 }

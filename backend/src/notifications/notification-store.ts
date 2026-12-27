@@ -8,6 +8,8 @@ export const RELOGIN_TTL_MS = 3 * 24 * 3600 * 1000;
 export const LOCK_TTL_S = 900;
 /** Maks subscription web push per user (default cap saat caller tidak override). */
 export const MAX_WEB_SUBSCRIPTIONS = 8;
+/** Maks token perangkat FCM per user. */
+export const MAX_DEVICE_TOKENS_PER_USER = 20;
 
 /**
  * Web Push subscription yang disimpan per-user (mirror PushSubscription).
@@ -70,7 +72,9 @@ export class InMemoryNotificationStore extends NotificationStore {
 
   async addDeviceToken(sub: string, token: string): Promise<void> {
     const cur = this.subs.get(sub) ?? [];
-    if (!cur.includes(token)) cur.push(token);
+    if (cur.includes(token)) return;
+    if (cur.length >= MAX_DEVICE_TOKENS_PER_USER) return;
+    cur.push(token);
     this.subs.set(sub, cur);
   }
 

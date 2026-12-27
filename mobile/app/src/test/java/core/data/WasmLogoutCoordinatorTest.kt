@@ -54,7 +54,7 @@ class WasmLogoutCoordinatorTest {
             browserUnsubscribeError?.let { throw it }
         }
 
-        override fun scheduleHistoryClear() {
+        override suspend fun scheduleHistoryClear() {
             calls += "scheduleHistoryClear"
             historyClearScheduled = true
         }

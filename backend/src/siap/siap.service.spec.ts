@@ -1370,6 +1370,18 @@ describe('SiapService', () => {
       expect(res.message).toContain('tidak valid');
     });
 
+    it('rejects malformed or oversized QR tokens before calling upstream', async () => {
+      const fetchMock = jest.fn();
+      (global.fetch as jest.Mock) = fetchMock;
+      await expect(svc.markKehadiran(ref('u1'), 'bad\ntoken')).rejects.toMatchObject({
+        status: 400,
+      });
+      await expect(svc.markKehadiran(ref('u1'), 'x'.repeat(4097))).rejects.toMatchObject({
+        status: 400,
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('throws 401 on a stale session', async () => {
       (global.fetch as jest.Mock).mockResolvedValue({
         ok: true,

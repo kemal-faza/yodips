@@ -57,6 +57,24 @@ describe('RedisDataCache', () => {
     mockClient.get.mockResolvedValue(null);
     expect(await cache.get('u:kulon:courses')).toBeNull();
   });
+  it('encrypts cache envelopes when an encryption key is configured', async () => {
+    mockClient.set.mockResolvedValue('OK');
+    const encrypted = new RedisDataCache(
+      mockClient as unknown as Redis,
+      60_000,
+      undefined,
+      'cache-secret-key-for-test-1234567890',
+    );
+    const profile = { nama: 'Budi', nik: '3312345678900001' };
+    await encrypted.set('u:siap:profile', profile, 60_000);
+    const raw = mockClient.set.mock.calls[0][1] as string;
+    expect(raw.startsWith('v1:')).toBe(true);
+    expect(raw).not.toContain('Budi');
+    expect(raw).not.toContain('3312345678900001');
+    mockClient.get.mockResolvedValue(raw);
+    await expect(encrypted.get('u:siap:profile')).resolves.toEqual(profile);
+  });
+
   it('del() issues DEL', async () => {
     await cache.del('u:siap:khs');
     expect(mockClient.del).toHaveBeenCalledWith('sso:cache:u:siap:khs');

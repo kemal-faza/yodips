@@ -55,7 +55,7 @@ async function setup(options: { backend?: string; landing?: string; firstStatus?
   const send = (url = 'https://sso.crunchy.my.id/', interactive = false) => new Promise<any>((resolve) => {
     listener({ action: 'renew', service: 'kulon', token: 'jwt-secret', interactive }, { url, tab: { id: 2, windowId: 7 } }, resolve);
   });
-  return { chrome, fetch, getAll, create, remove, update, updated, removed, log, send };
+  return { chrome, fetch, getAll, create, remove, update, updated, removed, log, send, external };
 }
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -64,7 +64,9 @@ describe('extension renewal adapter', () => {
   it('uses the requesting incognito store and keeps JWT and cookie out of its response and logs', async () => {
     const env = await setup();
     expect(await env.send()).toEqual({ status: 'recovered' });
-    expect(env.getAll).toHaveBeenCalledWith({ storeId: 'incognito' });
+    expect(env.getAll).toHaveBeenCalledWith({ domain: 'undip.ac.id', storeId: 'incognito' });
+    expect(env.getAll).toHaveBeenCalledWith({ domain: 'microsoftonline.com', storeId: 'incognito' });
+    expect(env.getAll).not.toHaveBeenCalledWith({ storeId: 'incognito' });
     expect(env.fetch).toHaveBeenCalledWith(
       'https://backend.crunchy.my.id/api/auth/upstream-session/renew',
       expect.objectContaining({
@@ -82,6 +84,20 @@ describe('extension renewal adapter', () => {
     expect(await env.send()).toEqual({ status: 'unavailable' });
     expect(env.fetch).not.toHaveBeenCalled();
     expect(env.getAll).not.toHaveBeenCalled();
+  });
+
+  it('rejects external actions from a non-allowlisted origin before side effects', async () => {
+    const env = await setup();
+    const listener = [...env.external.listeners][0];
+    const response = await new Promise<any>((resolve) => {
+      listener(
+        { action: 'logout' },
+        { url: 'https://attacker.example/login', tab: { id: 2, windowId: 7 } },
+        resolve,
+      );
+    });
+    expect(response).toEqual({ status: 'error', message: 'Origin tidak diizinkan' });
+    expect(env.fetch).not.toHaveBeenCalled();
   });
 
   it('captures a ticket in the same window and closes its background tab', async () => {

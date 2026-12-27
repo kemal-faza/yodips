@@ -117,9 +117,22 @@ private external fun jsStorageGet(key: String): String?
 @JsFun("(key, value) => { try { localStorage.setItem(key, value); } catch (e) {} }")
 private external fun jsStorageSet(key: String, value: String)
 
+@OptIn(ExperimentalWasmJsInterop::class)
+@JsFun("(key) => { try { localStorage.removeItem(key); } catch (e) {} }")
+private external fun jsStorageRemove(key: String)
+
 private const val KEY_ENDPOINT = "sso_push_endpoint"
 private const val KEY_RECONCILED = "sso_push_reconciled_at"
 private const val KEY_PROMPT = "sso_push_prompt_v1"
+private const val KEY_DISABLED = "sso_push_disabled"
+
+/** Logout cleanup: drop push endpoint/capability URL and prompt state. */
+fun clearPushLocalStorage() {
+    jsStorageRemove(KEY_ENDPOINT)
+    jsStorageRemove(KEY_RECONCILED)
+    jsStorageRemove(KEY_PROMPT)
+    jsStorageRemove(KEY_DISABLED)
+}
 
 private fun lastEndpoint(): String? = jsStorageGet(KEY_ENDPOINT)
 private fun setLastEndpoint(value: String) = jsStorageSet(KEY_ENDPOINT, value)

@@ -5,9 +5,14 @@ import { validateEnv } from './env.validation';
 // from flagging the literal (same convention as SESSION_ENC_KEY below).
 const TEST_JWT_SECRET = '0123456789abcdef0123456789abcdef'; // gitleaks:allow
 
+/** Existing dev-oriented tests stay on development; production has its own tests. */
+function devValidate(config: Record<string, unknown>) {
+  return validateEnv({ NODE_ENV: 'development', ...config });
+}
+
 describe('validateEnv', () => {
   it('returns validated config when all required vars present', () => {
-    const cfg = validateEnv({
+    const cfg = devValidate({
       SSO_BASE_URL: 'https://sso.undip.ac.id',
       JWT_SECRET: TEST_JWT_SECRET,
       MS_TENANT_ID: 'tenant',
@@ -25,7 +30,7 @@ describe('validateEnv', () => {
   });
 
   it('applies defaults for optional fields', () => {
-    const cfg = validateEnv({
+    const cfg = devValidate({
       SSO_BASE_URL: 'https://sso.undip.ac.id',
       JWT_SECRET: TEST_JWT_SECRET,
       MS_TENANT_ID: 'tenant',
@@ -44,7 +49,7 @@ describe('validateEnv', () => {
   });
 
   it('defaults SSO_CAPTURE_TIMEOUT_MS to 180000 when absent', () => {
-    const cfg = validateEnv({
+    const cfg = devValidate({
       SSO_BASE_URL: 'https://sso.undip.ac.id',
       JWT_SECRET: TEST_JWT_SECRET,
       MS_TENANT_ID: 'tenant',
@@ -61,14 +66,14 @@ describe('validateEnv', () => {
 
   it('throws when required env vars are missing', () => {
     expect(() =>
-      validateEnv({
+      devValidate({
         SSO_BASE_URL: 'https://sso.undip.ac.id',
       }),
     ).toThrow();
   });
 
   it('defaults SESSION_BACKEND to memory and SESSION_TTL_MS to 604800000', () => {
-    const cfg = validateEnv({
+    const cfg = devValidate({
       SSO_BASE_URL: 'https://sso.undip.ac.id',
       JWT_SECRET: TEST_JWT_SECRET,
       MS_TENANT_ID: 'tenant',
@@ -85,7 +90,7 @@ describe('validateEnv', () => {
   });
 
   it('accepts SESSION_BACKEND=redis with optional prod vars', () => {
-    const cfg = validateEnv({
+    const cfg = devValidate({
       SSO_BASE_URL: 'https://sso.undip.ac.id',
       JWT_SECRET: TEST_JWT_SECRET,
       MS_TENANT_ID: 'tenant',
@@ -107,7 +112,7 @@ describe('validateEnv', () => {
 
   it('rejects an invalid SESSION_BACKEND value', () => {
     expect(() =>
-      validateEnv({
+      devValidate({
         SSO_BASE_URL: 'https://sso.undip.ac.id',
         JWT_SECRET: TEST_JWT_SECRET,
         MS_TENANT_ID: 'tenant',
@@ -124,7 +129,7 @@ describe('validateEnv', () => {
   });
 
   it('defaults SESSION_ABSOLUTE_TTL_MS to 7 days (604800000)', () => {
-    const cfg = validateEnv({
+    const cfg = devValidate({
       SSO_BASE_URL: 'https://sso.undip.ac.id',
       JWT_SECRET: TEST_JWT_SECRET,
       MS_TENANT_ID: 'tenant',
@@ -140,7 +145,7 @@ describe('validateEnv', () => {
   });
 
   it('accepts an explicit SESSION_ABSOLUTE_TTL_MS', () => {
-    const cfg = validateEnv({
+    const cfg = devValidate({
       SSO_BASE_URL: 'https://sso.undip.ac.id',
       JWT_SECRET: TEST_JWT_SECRET,
       MS_TENANT_ID: 'tenant',
@@ -158,7 +163,7 @@ describe('validateEnv', () => {
 
   it('rejects SESSION_ABSOLUTE_TTL_MS below 1 minute', () => {
     expect(() =>
-      validateEnv({
+      devValidate({
         SSO_BASE_URL: 'https://sso.undip.ac.id',
         JWT_SECRET: TEST_JWT_SECRET,
         MS_TENANT_ID: 'tenant',
@@ -175,7 +180,7 @@ describe('validateEnv', () => {
   });
 
   it('defaults TRUST_PROXY_HOPS to 0 when absent (fail-safe: no forwarded-header trust)', () => {
-    const cfg = validateEnv({
+    const cfg = devValidate({
       SSO_BASE_URL: 'https://sso.undip.ac.id',
       JWT_SECRET: TEST_JWT_SECRET,
       MS_TENANT_ID: 'tenant',
@@ -191,7 +196,7 @@ describe('validateEnv', () => {
   });
 
   it('accepts TRUST_PROXY_HOPS=1 (one trusted proxy) and TRUST_PROXY_HOPS=2 (two proxies)', () => {
-    const cfg1 = validateEnv({
+    const cfg1 = devValidate({
       SSO_BASE_URL: 'https://sso.undip.ac.id',
       JWT_SECRET: TEST_JWT_SECRET,
       MS_TENANT_ID: 'tenant',
@@ -205,7 +210,7 @@ describe('validateEnv', () => {
       TRUST_PROXY_HOPS: '1',
     });
     expect(cfg1.TRUST_PROXY_HOPS).toBe(1);
-    const cfg2 = validateEnv({
+    const cfg2 = devValidate({
       SSO_BASE_URL: 'https://sso.undip.ac.id',
       JWT_SECRET: TEST_JWT_SECRET,
       MS_TENANT_ID: 'tenant',
@@ -234,9 +239,9 @@ describe('validateEnv', () => {
       SSO_LOGIN_URL: 'https://sso.undip.ac.id/auth/user/login',
       CHROME_PROFILE_DIR: '/tmp/sso-chrome-profile',
     };
-    expect(() => validateEnv({ ...base, TRUST_PROXY_HOPS: '3' })).toThrow();
-    expect(() => validateEnv({ ...base, TRUST_PROXY_HOPS: '-1' })).toThrow();
-    expect(() => validateEnv({ ...base, TRUST_PROXY_HOPS: 'abc' })).toThrow();
+    expect(() => devValidate({ ...base, TRUST_PROXY_HOPS: '3' })).toThrow();
+    expect(() => devValidate({ ...base, TRUST_PROXY_HOPS: '-1' })).toThrow();
+    expect(() => devValidate({ ...base, TRUST_PROXY_HOPS: 'abc' })).toThrow();
   });
 
   it('rejects a non-integer TRUST_PROXY_HOPS (1.5 must not silently truncate/round)', () => {
@@ -256,7 +261,7 @@ describe('validateEnv', () => {
     // value 1.5 passes @Min(0)/@Max(2) — an operator typo would silently behave
     // as a fractional hop selector. It must be rejected (fail fast), and the
     // downstream mapper stays fail-closed for any non-integer that slips through.
-    expect(() => validateEnv({ ...base, TRUST_PROXY_HOPS: '1.5' })).toThrow();
+    expect(() => devValidate({ ...base, TRUST_PROXY_HOPS: '1.5' })).toThrow();
   });
 });
 
@@ -275,14 +280,14 @@ describe('validateEnv - notification vars', () => {
   };
 
   it('default: notifikasi off, tanpa kredensial', () => {
-    const cfg = validateEnv(base);
+    const cfg = devValidate(base);
     expect(cfg.NOTIFICATIONS_ENABLED).toBeFalsy();
     expect(cfg.FIREBASE_SERVICE_ACCOUNT_JSON).toBeUndefined();
     expect(cfg.NOTIF_POLL_CRON).toBeUndefined();
   });
 
   it('menerima nilai eksplisit', () => {
-    const cfg = validateEnv({
+    const cfg = devValidate({
       ...base,
       NOTIFICATIONS_ENABLED: 'true',
       NOTIF_POLL_CRON: '*/5 * * * *',
@@ -294,22 +299,22 @@ describe('validateEnv - notification vars', () => {
   });
 
   it('reads the literal string "false" as disabled', () => {
-    const cfg = validateEnv({ ...base, NOTIFICATIONS_ENABLED: 'false' });
+    const cfg = devValidate({ ...base, NOTIFICATIONS_ENABLED: 'false' });
     expect(cfg.NOTIFICATIONS_ENABLED).toBe(false);
   });
 
   it('web-push limits default to 8 and 50 when absent', () => {
-    const cfg = validateEnv(base);
+    const cfg = devValidate(base);
     expect(cfg.WEB_PUSH_MAX_SUBSCRIPTIONS).toBe(8);
     expect(cfg.WEB_PUSH_CYCLE_BUDGET).toBe(50);
   });
 
   it('web-push limits accept explicit values and reject < 1', () => {
-    const cfg = validateEnv({ ...base, WEB_PUSH_MAX_SUBSCRIPTIONS: '3', WEB_PUSH_CYCLE_BUDGET: '10' });
+    const cfg = devValidate({ ...base, WEB_PUSH_MAX_SUBSCRIPTIONS: '3', WEB_PUSH_CYCLE_BUDGET: '10' });
     expect(cfg.WEB_PUSH_MAX_SUBSCRIPTIONS).toBe(3);
     expect(cfg.WEB_PUSH_CYCLE_BUDGET).toBe(10);
-    expect(() => validateEnv({ ...base, WEB_PUSH_MAX_SUBSCRIPTIONS: '0' })).toThrow();
-    expect(() => validateEnv({ ...base, WEB_PUSH_CYCLE_BUDGET: '0' })).toThrow();
+    expect(() => devValidate({ ...base, WEB_PUSH_MAX_SUBSCRIPTIONS: '0' })).toThrow();
+    expect(() => devValidate({ ...base, WEB_PUSH_CYCLE_BUDGET: '0' })).toThrow();
   });
 });
 
@@ -328,7 +333,7 @@ describe('validateEnv - session keep-alive', () => {
   };
 
   it('accepts the 30-day keep-alive cap and keep-alive settings', () => {
-    const cfg = validateEnv({
+    const cfg = devValidate({
       ...base,
       SESSION_KEEPALIVE_ENABLED: 'true',
       SESSION_ABSOLUTE_TTL_MS: '2592000000',
@@ -340,7 +345,7 @@ describe('validateEnv - session keep-alive', () => {
 
   it('rejects keep-alive concurrency outside 1..10', () => {
     expect(() =>
-      validateEnv({
+      devValidate({
         ...base,
         SESSION_KEEPALIVE_CONCURRENCY: '11',
       }),
@@ -348,23 +353,45 @@ describe('validateEnv - session keep-alive', () => {
   });
 
   it('defaults the keep-alive flag to false', () => {
-    const cfg = validateEnv(base);
+    const cfg = devValidate(base);
     expect(cfg.SESSION_KEEPALIVE_ENABLED).toBe(false);
   });
 
   it('keeps the literal string "false" disabled instead of truthy', () => {
-    const cfg = validateEnv({ ...base, SESSION_KEEPALIVE_ENABLED: 'false' });
+    const cfg = devValidate({ ...base, SESSION_KEEPALIVE_ENABLED: 'false' });
     expect(cfg.SESSION_KEEPALIVE_ENABLED).toBe(false);
   });
 
   it('still rejects a flag that is neither true/false nor 1/0', () => {
     expect(() =>
-      validateEnv({ ...base, SESSION_KEEPALIVE_ENABLED: 'yes' }),
+      devValidate({ ...base, SESSION_KEEPALIVE_ENABLED: 'yes' }),
     ).toThrow();
   });
 
+  it('defaults NODE_ENV to production (fail-closed) and requires redis + strong JWT secret', () => {
+    const base = {
+      SSO_BASE_URL: 'https://sso.undip.ac.id',
+      JWT_SECRET: TEST_JWT_SECRET,
+      SESSION_BACKEND: 'redis',
+      REDIS_URL: 'rediss://u:p@host:6379',
+      SESSION_ENC_KEY: 'k'.repeat(32),
+    };
+    expect(validateEnv(base).NODE_ENV).toBe('production');
+    expect(() => validateEnv({ ...base, SESSION_BACKEND: 'memory' })).toThrow(/redis/i);
+    expect(() =>
+      validateEnv({
+        ...base,
+        JWT_SECRET: 'change-me-in-production-32chars-min',
+      }),
+    ).toThrow(/JWT_SECRET/);
+    expect(() =>
+      validateEnv({ ...base, JWT_SECRET: 'a'.repeat(32) }),
+    ).toThrow(/JWT_SECRET/);
+    expect(validateEnv(base).SESSION_BACKEND).toBe('redis');
+  });
+
   it('parses SESSION_LEGACY_CLIENT_ENABLED=false as false', () => {
-    const cfg = validateEnv({
+    const cfg = devValidate({
       SSO_BASE_URL: 'https://sso.undip.ac.id',
       JWT_SECRET: TEST_JWT_SECRET,
       MS_TENANT_ID: 'tenant',
