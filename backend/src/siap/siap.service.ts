@@ -938,6 +938,17 @@ export class SiapService {
     token: string,
   ): Promise<{ status: string; message?: string }> {
     this.requireRef(ref);
+    if (
+      typeof token !== 'string' ||
+      token.length === 0 ||
+      token.length > 4096 ||
+      !/^[\x21-\x7e]+$/.test(token)
+    ) {
+      throw new HttpException(
+        { message: 'token QR tidak valid' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
     const siapCookie = await this.requireSiapCookieForSession(ref);
     const url = `${this.baseUrl}/master_perkuliahan/mhs/absensi/process/`;
     const { httpOk, body } = await this.upstream.fetchJsonAllowingHttpErrors<{

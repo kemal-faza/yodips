@@ -1,6 +1,7 @@
 import type Redis from 'ioredis';
 import {
   LOCK_TTL_S,
+  MAX_DEVICE_TOKENS_PER_USER,
   MAX_WEB_SUBSCRIPTIONS,
   NotificationStore,
   RELOGIN_TTL_MS,
@@ -18,6 +19,39 @@ const seconds = (ms: number) => Math.floor(ms / 1000);
 
 /** Status hasil addWebSubscription (mirror tipe di NotificationStore). */
 export type AddWebSubscriptionResult = 'added' | 'duplicate' | 'cap-reached';
+
+/** Atomic read-modify-write for device tokens (no concurrent list clobber). */
+const ADD_DEVICE_TOKEN_LUA = `
+-- addDeviceToken
+local raw = redis.call('GET', KEYS[1])
+local list = {}
+if raw then list = cjson.decode(raw) end
+local token = ARGV[1]
+for i = 1, #list do
+  if list[i] == token then return 'duplicate' end
+end
+if #list >= tonumber(ARGV[2]) then return 'cap-reached' end
+list[#list + 1] = token
+redis.call('SET', KEYS[1], cjson.encode(list))
+return 'added'
+`;
+
+const REMOVE_DEVICE_TOKEN_LUA = `
+-- removeDeviceToken
+local raw = redis.call('GET', KEYS[1])
+if not raw then return 'missing' end
+local list = cjson.decode(raw)
+local rest = {}
+for i = 1, #list do
+  if list[i] ~= ARGV[1] then rest[#rest + 1] = list[i] end
+end
+if #rest == 0 then
+  redis.call('DEL', KEYS[1])
+  return 'empty'
+end
+redis.call('SET', KEYS[1], cjson.encode(rest))
+return 'removed'
+`;
 
 /**
  * Skrip Lua atomik: baca list -> cek duplikat endpoint -> cek cap -> append.
@@ -49,23 +83,28 @@ export class RedisNotificationStore extends NotificationStore {
 
   async addDeviceToken(sub: string, token: string): Promise<void> {
     const key = `notif:tokens:${sub}`;
-    const raw = await this.client.get(key);
-    const list: string[] = raw ? JSON.parse(raw) : [];
-    if (!list.includes(token)) list.push(token);
-    await this.client.set(key, JSON.stringify(list));
-    await this.client.sadd(SUBS_KEY, sub);
+    const status = (await this.client.eval(
+      ADD_DEVICE_TOKEN_LUA,
+      1,
+      key,
+      token,
+      String(MAX_DEVICE_TOKENS_PER_USER),
+    )) as string;
+    if (status === 'added' || status === 'duplicate') {
+      await this.client.sadd(SUBS_KEY, sub);
+    }
   }
 
   async removeDeviceToken(sub: string, token: string): Promise<void> {
     const key = `notif:tokens:${sub}`;
-    const raw = await this.client.get(key);
-    if (!raw) return;
-    const rest: string[] = JSON.parse(raw).filter((t: string) => t !== token);
-    if (rest.length === 0) {
-      await this.client.del(key);
+    const status = (await this.client.eval(
+      REMOVE_DEVICE_TOKEN_LUA,
+      1,
+      key,
+      token,
+    )) as string;
+    if (status === 'empty' || status === 'missing') {
       await this.client.srem(SUBS_KEY, sub);
-    } else {
-      await this.client.set(key, JSON.stringify(rest));
     }
   }
 

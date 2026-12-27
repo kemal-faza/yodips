@@ -1,4 +1,4 @@
-import { DEFAULT_SERVER_URL } from '../core/urls.js';
+import { DEFAULT_SERVER_URL, isAllowedBackendUrl } from '../core/urls.js';
 
 const STORAGE_KEY = 'serverUrl';
 const input = document.getElementById('serverUrl') as HTMLInputElement;
@@ -7,7 +7,8 @@ const statusEl = document.getElementById('status') as HTMLElement;
 const saveBtn = document.getElementById('save') as HTMLButtonElement;
 
 chrome.storage.sync.get(STORAGE_KEY, (res) => {
-  input.value = (res[STORAGE_KEY] as string) || DEFAULT_SERVER_URL;
+  const stored = ((res[STORAGE_KEY] as string) || '').trim();
+  input.value = stored && isAllowedBackendUrl(stored) ? stored : DEFAULT_SERVER_URL;
 });
 
 function renderPhase() {
@@ -23,10 +24,16 @@ function renderPhase() {
 }
 
 saveBtn.addEventListener('click', () => {
-  const url = input.value.trim();
-  chrome.storage.sync.set({ [STORAGE_KEY]: url || DEFAULT_SERVER_URL }, () => {
-    statusEl.textContent = 'Tersimpan.';
-    setTimeout(() => { statusEl.textContent = ''; }, 2000);
+  const url = input.value.trim() || DEFAULT_SERVER_URL;
+  if (!isAllowedBackendUrl(url)) {
+    statusEl.textContent =
+      'URL ditolak. Gunakan https://backend.crunchy.my.id atau http://localhost:3000 (dev).';
+    return;
+  }
+  chrome.storage.sync.set({ [STORAGE_KEY]: url }, () => {
+    statusEl.textContent =
+      url === DEFAULT_SERVER_URL ? 'Tersimpan.' : 'Tersimpan (server kustom lokal).';
+    setTimeout(() => { statusEl.textContent = ''; }, 3000);
   });
 });
 

@@ -15,7 +15,7 @@ export interface PairingRecord {
 /**
  * Hasil consume yang MEMBEDAKAN expired dari invalid. Tradeoff sadar: attacker
  * bisa membedakan "kode pernah ada" — tidak feasible dieksploitasi (kode 8 char
- * Crockford + throttle 5/min), dan UX menuntut pesan kadaluwarsa yang jelas.
+ * Crockford + throttle 10/min), dan UX menuntut pesan kadaluwarsa yang jelas.
  */
 export type PairingConsumeResult =
   | { status: 'consumed'; record: PairingRecord }

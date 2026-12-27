@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { SessionStore } from './session-store';
 import { InMemorySessionStore } from './in-memory-session.store';
 import { RedisSessionStore } from './redis-session.store';
-import { buildRedisClient } from '../common/build-redis-client';
+import { buildRedisClient, redisTlsOptionsFromConfig } from '../common/build-redis-client';
 
 const logger = new Logger('SessionStore');
 
@@ -35,7 +35,7 @@ export async function createSessionStore(
     if (!url) throw new Error('SESSION_BACKEND=redis but REDIS_URL is not set');
     if (!encKey)
       throw new Error('SESSION_BACKEND=redis but SESSION_ENC_KEY is not set');
-    const client = buildRedisClient(url);
+    const client = buildRedisClient(url, redisTlsOptionsFromConfig(config));
     await client.connect(); // resolves once the socket is ready; rejects if Redis is down
     await client.ping(); // eager connection check — fail-fast if Redis is down
     store = new RedisSessionStore(client, ttlMs, encKey, absoluteMs);

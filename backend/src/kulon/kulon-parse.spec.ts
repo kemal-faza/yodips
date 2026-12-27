@@ -4,12 +4,15 @@ import path from 'path';
 import {
   deriveSectionLabel,
   extractCourseCode,
+  extractFiles,
   extractFileType,
   mapCourseStateJson,
   parseAssignmentIndex,
+  parseContentHtml,
   parseSectionProgress,
   parseSemester,
   parseSubmissionFromHtml,
+  sanitizeKulonUrl,
 } from './kulon-parse';
 
 describe('parseAssignmentIndex', () => {
@@ -299,6 +302,63 @@ describe('parseSectionProgress', () => {
       // 16 Feb 00:00 WIB is still 15 Feb 17:00 on a UTC server.
       expect(parseSectionProgress(one, wib(2026, 2, 16, 0, 0))).toBe(100);
     });
+  });
+});
+
+describe('Kulon URL allowlist', () => {
+  it('only accepts https Kulon URLs or single-slash relative paths', () => {
+    expect(sanitizeKulonUrl('https://kulon2.undip.ac.id/pluginfile.php/1/a.pdf')).toBe(
+      'https://kulon2.undip.ac.id/pluginfile.php/1/a.pdf',
+    );
+    expect(sanitizeKulonUrl('/mod/assign/view.php?id=1')).toBe(
+      'https://kulon2.undip.ac.id/mod/assign/view.php?id=1',
+    );
+    expect(sanitizeKulonUrl('javascript:alert(1)//pluginfile.php/x')).toBeNull();
+    expect(sanitizeKulonUrl('https://evil.example/pluginfile.php/x')).toBeNull();
+    expect(sanitizeKulonUrl('http://kulon2.undip.ac.id/x')).toBeNull();
+    expect(sanitizeKulonUrl('//evil.example/x')).toBeNull();
+  });
+
+  it('extractFiles drops malicious or off-host hrefs', () => {
+    const html =
+      '<a href="https://kulon2.undip.ac.id/pluginfile.php/1/ok.pdf">ok.pdf</a>' +
+      '<a href="javascript:alert(1)//pluginfile.php/1/x.pdf">evil.pdf</a>' +
+      '<a href="https://evil.example/pluginfile.php/1/y.pdf">evil2.pdf</a>';
+    expect(extractFiles(html)).toEqual([
+      { name: 'ok.pdf', url: 'https://kulon2.undip.ac.id/pluginfile.php/1/ok.pdf' },
+    ]);
+  });
+
+  it('parseContentHtml drops items with non-Kulon links', () => {
+    const html =
+      '<li id="section-1" data-sectionname="Week 1">' +
+      '<div class="activity-item" data-activityname="Safe"><a href="/mod/resource/view.php?id=42"></a></div>' +
+      '<div class="activity-item" data-activityname="Evil"><a href="javascript:alert(1)//mod/page/view.php?id=43"></a></div>' +
+      '</ul>';
+    const content = parseContentHtml(html, 7);
+    expect(content.sections[0].items).toHaveLength(1);
+    expect(content.sections[0].items[0]).toMatchObject({
+      name: 'Safe',
+      url: 'https://kulon2.undip.ac.id/mod/resource/view.php?id=42',
+    });
+  });
+
+  it('mapCourseStateJson blanks unsafe item URLs but keeps the item', () => {
+    const content = mapCourseStateJson(
+      {
+        section: [{ number: 0, title: 'General' }],
+        cm: [
+          { id: 1, module: 'url', name: 'Evil', url: 'javascript:alert(1)', sectionnumber: 0, uservisible: true },
+          { id: 2, module: 'url', name: 'Safe', url: 'https://kulon2.undip.ac.id/mod/url/view.php?id=2', sectionnumber: 0, uservisible: true },
+        ],
+      },
+      7,
+    );
+    const items = content.sections[0].items;
+    expect(items.find((i) => i.name === 'Evil')?.url).toBe('');
+    expect(items.find((i) => i.name === 'Safe')?.url).toBe(
+      'https://kulon2.undip.ac.id/mod/url/view.php?id=2',
+    );
   });
 });
 

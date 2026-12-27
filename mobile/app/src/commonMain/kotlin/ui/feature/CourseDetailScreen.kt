@@ -6,6 +6,7 @@ import ac.undip.sso.core.network.KulonContentItem
 import ac.undip.sso.core.network.KulonCourseContent
 import ac.undip.sso.core.network.KulonSection
 import ac.undip.sso.core.network.UpstreamSessionService
+import ac.undip.sso.core.network.isAllowedKulonUrl
 import ac.undip.sso.ui.common.LoadableData
 import ac.undip.sso.ui.theme.AppCard
 import ac.undip.sso.ui.theme.AppElevation
@@ -153,7 +154,7 @@ private fun CourseContent(
                 onOpenItem = { item ->
                     if (isAssignmentOpenable(item)) {
                         onOpenAssignment(assignmentFromItem(item, content.courseId, ""))
-                    } else if (item.url.isNotBlank()) {
+                    } else if (isAllowedKulonUrl(item.url)) {
                         uriHandler.openUri(item.url)
                     }
                 },

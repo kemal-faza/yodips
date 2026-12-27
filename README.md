@@ -106,7 +106,8 @@ The backend issues a JWT, a signed token that clients send with their requests. 
 
 | Variable | Meaning |
 | --- | --- |
-| `JWT_SECRET` / `JWT_EXPIRES_IN` | Token signing secret (`openssl rand -hex 32`) and lifetime. Never commit it |
+| `NODE_ENV` | Defaults to `production` (fail-closed). Set `development` or `test` locally to enable legacy auth/dev routes and the memory session store |
+| `JWT_SECRET` / `JWT_EXPIRES_IN` | Token signing secret (`openssl rand -hex 32`) and lifetime. Never commit it; placeholder/weak values are rejected in production |
 | `CORS_ORIGIN` | Allowed frontend origins, comma-separated |
 | `SESSION_BACKEND` | `memory` for dev/test, `redis` for production |
 | `REDIS_URL` / `SESSION_ENC_KEY` / `SESSION_TTL_MS` | Redis session settings |
@@ -114,7 +115,7 @@ The backend issues a JWT, a signed token that clients send with their requests. 
 | `NOTIFICATIONS_ENABLED` / `FIREBASE_SERVICE_ACCOUNT_JSON` | FCM push notifications (production) |
 | `MS_*`, `CDP_URL`, `SSO_LOGIN_URL` / `SSO_DASHBOARD_URL`, `CHROME_PROFILE_DIR` | Legacy OIDC (OpenID Connect) and session capture settings |
 
-- When `SESSION_BACKEND=redis`, `REDIS_URL` and `SESSION_ENC_KEY` are required. `SESSION_TTL_MS` is optional and defaults to 7 days. Sessions are AES-256-GCM encrypted.
+- When `SESSION_BACKEND=redis`, `REDIS_URL` and `SESSION_ENC_KEY` are required. `SESSION_TTL_MS` is optional and defaults to 7 days. Sessions and upstream data-cache envelopes are AES-256-GCM encrypted. Production requires `SESSION_BACKEND=redis`. For `rediss://`, the default remains compatible with Heroku Key-Value Store self-signed certificates (`rejectUnauthorized: false`); enable certificate verification explicitly with `REDIS_TLS_CA` (PEM string or path to a CA PEM file) or `REDIS_TLS_VERIFY=true` for a Redis endpoint with a publicly trusted CA.
 - `CACHE_TTL_MS` is only the fallback. Each upstream resource has its own fixed TTL in `backend/src/cache/cache-policy.ts`, and changing this variable does not change those.
 - The legacy OIDC/Capture settings are required only in development and test, and are omitted from the production runtime. `CHROME_PATH` is an optional browser override.
 

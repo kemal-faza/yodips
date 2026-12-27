@@ -15,7 +15,8 @@ export function generatePairingCode(): string {
 }
 
 /** Uppercase → buang spasi/dash → petakan huruf ambigu (O→0, I/L→1). */
-export function normalizePairingCode(raw: string): string {
+export function normalizePairingCode(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
   return raw
     .toUpperCase()
     .replace(/[\s-]/g, '')

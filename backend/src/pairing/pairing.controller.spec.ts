@@ -96,6 +96,14 @@ describe('PairingController', () => {
     expect(pairing.statusFor).toHaveBeenCalledWith('NIM1', '');
   });
 
+  it('pair/status dengan query array (?code=a&code=b) tidak error 500', async () => {
+    pairing.statusFor = jest.fn().mockResolvedValue({ status: 'invalid' });
+    await expect(
+      controller.status({ user: { sub: 'NIM1' } } as any, ['a', 'b']),
+    ).resolves.toEqual({ status: 'invalid' });
+    expect(pairing.statusFor).toHaveBeenCalledWith('NIM1', '');
+  });
+
   it('consume dibatasi 10 percobaan per menit', () => {
     // @nestjs/throttler v6 tidak mengekspor THROTTLER_LIMIT dari entrypoint;
     // decorator menyimpan metadata di descriptor.value (fungsi method).

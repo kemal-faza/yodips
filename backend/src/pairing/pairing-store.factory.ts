@@ -1,5 +1,5 @@
 import { ConfigService } from '@nestjs/config';
-import { buildRedisClient } from '../common/build-redis-client';
+import { buildRedisClient, redisTlsOptionsFromConfig } from '../common/build-redis-client';
 import { InMemoryPairingStore, PairingStore } from './pairing-store';
 import { RedisPairingStore } from './redis-pairing.store';
 
@@ -12,7 +12,7 @@ export async function createPairingStore(
   }
   const url = config.get<string>('REDIS_URL');
   if (!url) throw new Error('SESSION_BACKEND=redis but REDIS_URL is not set');
-  const client = buildRedisClient(url);
+  const client = buildRedisClient(url, redisTlsOptionsFromConfig(config));
   await client.connect();
   await client.ping();
   return new RedisPairingStore(client);

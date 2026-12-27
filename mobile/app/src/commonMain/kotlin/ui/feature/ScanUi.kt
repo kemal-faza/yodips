@@ -51,19 +51,39 @@ fun scanOutcome(
 ): ScanOutcome =
     when (result) {
         is ApiResult.Success -> {
-            // SIAP's success `status` is not a stable literal (observed "", "success",
-            // "Sukses", "OK", "Berhasil", ...). Default to SUCCESS and only report a
-            // failure when the response explicitly flags an error, so a genuinely
-            // recorded absence is never shown as a failed scan.
+            // Status SIAP tidak konsisten (success/"", "1", "true", ...). Pakai
+            // daftar eksplisit: status sukses terdokumentasi -> sukses; status
+            // gagal eksplisit/pesan gagal -> gagal; sisanya "tidak dikenal" agar
+            // user cek riwayat, bukan false-positive maupun false-negative.
             val status = result.data.status.trim().lowercase()
             val message = result.data.message.orEmpty()
-            val explicitFailure =
-                status in setOf("error", "gagal", "false", "0") ||
-                    message.contains("tidak valid", ignoreCase = true) ||
-                    message.contains("expired", ignoreCase = true) ||
-                    message.contains("kedaluwarsa", ignoreCase = true) ||
-                    message.contains("gagal", ignoreCase = true)
-            ScanOutcome(success = !explicitFailure, message = if (explicitFailure) UserMessages.QR_INVALID else "Berhasil Absen")
+            val failureMessage =
+                listOf(
+                    "tidak valid",
+                    "expired",
+                    "kedaluwarsa",
+                    "gagal",
+                    "sudah digunakan",
+                    "sudah dipakai",
+                    "invalid",
+                    "fail",
+                    "error",
+                ).any { message.contains(it, ignoreCase = true) }
+            val isSuccessStatus =
+                status in setOf("", "1", "true", "success", "sukses", "ok", "berhasil")
+            val isFailureStatus =
+                status in setOf("0", "false", "error", "gagal", "fail", "failed", "invalid")
+            when {
+                !failureMessage && isSuccessStatus ->
+                    ScanOutcome(success = true, message = "Berhasil Absen")
+                failureMessage || isFailureStatus ->
+                    ScanOutcome(success = false, message = UserMessages.QR_INVALID)
+                else ->
+                    ScanOutcome(
+                        success = false,
+                        message = "Status presensi tidak dikenal. Cek riwayat kehadiran.",
+                    )
+            }
         }
 
         is ApiResult.Error -> {

@@ -50,7 +50,8 @@ export class LegacyAuthService {
   async captureSsoSession() {
     // Keep a service-level fail-closed guard in addition to omitting the module
     // in production, so direct invocation cannot bypass the runtime decision.
-    if ((this.config.get<string>('NODE_ENV') ?? '') === 'production') {
+    const nodeEnv = this.config.get<string>('NODE_ENV') ?? 'production';
+    if (nodeEnv !== 'development' && nodeEnv !== 'test') {
       throw new HttpException(
         { message: 'Jalur capture tidak tersedia di produksi' },
         HttpStatus.FORBIDDEN,

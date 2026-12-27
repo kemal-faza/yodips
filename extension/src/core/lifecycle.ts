@@ -10,6 +10,7 @@ import {
 } from "./flow.js";
 import { evaluateCookies, type CookieLite } from "./cookies.js";
 import type { OutboundStatus } from "./contract.js";
+import { isAllowedAppOrigin } from "./urls.js";
 
 export interface HandoffLifecycleDeps {
   getState: () => Promise<FlowState>;
@@ -197,12 +198,12 @@ export function isAllowedRenewalTarget(appUrl: string, backendUrl: string): bool
     const app = new URL(appUrl);
     const backend = new URL(backendUrl);
     if (backend.username || backend.password || backend.search || backend.hash || backend.pathname !== '/') return false;
+    if (!isAllowedAppOrigin(appUrl)) return false;
     if (app.origin === 'https://sso.crunchy.my.id') {
       return backend.origin === 'https://backend.crunchy.my.id';
     }
-    const localApp = app.origin === 'http://localhost:5173' || app.origin === 'http://127.0.0.1:5173';
     const localBackend = backend.origin === 'http://localhost:3000' || backend.origin === 'http://127.0.0.1:3000';
-    return localApp && localBackend;
+    return localBackend;
   } catch {
     return false;
   }

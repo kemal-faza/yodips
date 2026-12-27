@@ -41,7 +41,12 @@ export class PairingController {
   @UseGuards(JwtAuthGuard)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Get('pair/status')
-  status(@Req() req: any, @Query('code') code?: string) {
-    return this.pairing.statusFor(req.user?.sub, code ?? '');
+  status(@Req() req: any, @Query('code') code?: unknown) {
+    // Repeated `?code=a&code=b` arrives as an array; never pass it to
+    // string normalization (would be a 500). Treat non-string as invalid.
+    return this.pairing.statusFor(
+      req.user?.sub,
+      typeof code === 'string' ? code : '',
+    );
   }
 }

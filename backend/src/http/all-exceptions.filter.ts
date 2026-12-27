@@ -63,7 +63,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     request: Request,
     copy: ErrorCopy,
   ): void {
-    const path = `${request.method ?? '?'} ${request.originalUrl ?? request.url ?? '?'}`;
+    // Log hanya pathname: query string bisa berisi kode pairing/token.
+    const rawUrl = request.originalUrl ?? request.url ?? '?';
+    const pathname = rawUrl.split('?')[0] || '/';
+    const path = `${request.method ?? '?'} ${pathname}`;
     if (status >= 500) {
       const stack = exception instanceof Error ? exception.stack : String(exception);
       this.logger.error(`${path} -> ${status}`, stack);

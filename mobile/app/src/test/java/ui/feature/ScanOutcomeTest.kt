@@ -19,14 +19,14 @@ class ScanOutcomeTest {
     }
 
     @Test
-    fun `success with blank status and no message still maps to Berhasil Absen`() {
-        val out = scanOutcome(ApiResult.Success(KehadiranResponse(status = "", message = null)))
-        assertTrue(out.success)
-        assertEquals("Berhasil Absen", out.message)
+    fun `documented success statuses blank 1 and true map to Berhasil Absen`() {
+        for (status in listOf("", "1", "true")) {
+            val out = scanOutcome(ApiResult.Success(KehadiranResponse(status = status, message = null)))
+            assertTrue("status '$status' must be success", out.success)
+            assertEquals("Berhasil Absen", out.message)
+        }
     }
 
-    // Real-world SIAP success tokens are not the stable literal "success"; any
-    // non-error status/message must map to a successful scan (no false "Gagal").
     @Test
     fun `Success status with a different casing maps to Berhasil Absen`() {
         val out = scanOutcome(ApiResult.Success(KehadiranResponse(status = "Success", message = "OK")))
@@ -56,10 +56,32 @@ class ScanOutcomeTest {
     }
 
     @Test
-    fun `unknown status with a success-like message maps to Berhasil Absen`() {
-        val out = scanOutcome(ApiResult.Success(KehadiranResponse(status = "1", message = "Berhasil absen tersimpan")))
-        assertTrue(out.success)
-        assertEquals("Berhasil Absen", out.message)
+    fun `unknown status maps to an unknown-status message instead of success or failure`() {
+        val out = scanOutcome(ApiResult.Success(KehadiranResponse(status = "weird", message = "Berhasil absen tersimpan")))
+        assertFalse(out.success)
+        assertTrue(out.message.contains("tidak dikenal", ignoreCase = true))
+        assertTrue(out.message.contains("riwayat", ignoreCase = true))
+    }
+
+    @Test
+    fun `fail failed and invalid statuses are failures`() {
+        for (status in listOf("fail", "failed", "invalid", "false", "0")) {
+            val out = scanOutcome(ApiResult.Success(KehadiranResponse(status = status, message = null)))
+            assertFalse("status $status must fail", out.success)
+            assertEquals("Kode QR tidak valid atau sudah kedaluwarsa.", out.message)
+        }
+    }
+
+    @Test
+    fun `success status with an Indonesian used-QR message still fails`() {
+        val out =
+            scanOutcome(
+                ApiResult.Success(
+                    KehadiranResponse(status = "success", message = "QR sudah digunakan"),
+                ),
+            )
+        assertFalse(out.success)
+        assertEquals("Kode QR tidak valid atau sudah kedaluwarsa.", out.message)
     }
 
     @Test

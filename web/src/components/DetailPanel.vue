@@ -8,6 +8,7 @@ import { useKulonSession } from '../composables/useKulonSession';
 import type { Assignment, AssignmentDetail } from '../types';
 import { assignmentDisplayStatus } from '../utils/assignment';
 import { formatDateTime } from '../utils/date';
+import { safeKulonUrl } from '../lib/kulon-url';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -52,12 +53,19 @@ const deadline = computed(() => {
 });
 
 const kulonUrl = computed(() => {
-  if (detail.value?.kulonUrl) return detail.value.kulonUrl;
+  const safe = safeKulonUrl(detail.value?.kulonUrl);
+  if (safe) return safe;
   const cmid = props.assignment?.courseModuleId;
   return cmid
     ? `https://kulon2.undip.ac.id/mod/assign/view.php?id=${cmid}`
     : 'https://kulon2.undip.ac.id/';
 });
+
+const safeFiles = computed(() =>
+  (detail.value?.files ?? [])
+    .map((f) => ({ ...f, url: safeKulonUrl(f.url) ?? '' }))
+    .filter((f) => f.url !== ''),
+);
 
 const submittedAt = computed(() => {
   const sec = detail.value?.submission.submittedAt;
@@ -197,7 +205,7 @@ watch(
 
               <TabsContent value="files" class="min-h-0">
                 <ul class="space-y-3">
-                  <li v-for="f in detail.files" :key="f.url">
+                  <li v-for="f in safeFiles" :key="f.url">
                     <a
                       :href="f.url"
                       target="_blank"
@@ -207,7 +215,7 @@ watch(
                       {{ f.name }}
                     </a>
                   </li>
-                  <li v-if="detail.files.length === 0" class="text-muted-foreground">Tidak ada file.</li>
+                  <li v-if="safeFiles.length === 0" class="text-muted-foreground">Tidak ada file.</li>
                 </ul>
               </TabsContent>
 

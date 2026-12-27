@@ -9,7 +9,9 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { SiapService } from './siap.service';
+import { MarkKehadiranDto } from './dto/mark-kehadiran.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { SessionRef, isSessionRef } from '../session/session-store';
 import { sessionDead } from '../session/live-session';
@@ -93,8 +95,9 @@ export class SiapController {
     return await this.siapService.getNilaiDetail(requireSessionRef(req), id);
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('kehadiran')
-  async markKehadiran(@Req() req: AuthedRequest, @Body() body: { token?: string }) {
+  async markKehadiran(@Req() req: AuthedRequest, @Body() body: MarkKehadiranDto) {
     if (!body?.token) {
       throw new HttpException(
         { message: 'token QR wajib diisi' },

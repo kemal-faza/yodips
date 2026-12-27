@@ -127,7 +127,8 @@ export class NotificationsController {
    */
   @Post('dev/run-cycle')
   async devRunCycle(@Query('deadlineWindowHours') hours?: string) {
-    if ((this.config.get<string>('NODE_ENV') ?? '') === 'production') {
+    const nodeEnv = this.config.get<string>('NODE_ENV') ?? 'production';
+    if (nodeEnv !== 'development' && nodeEnv !== 'test') {
       throw new HttpException(
         { message: 'Hanya tersedia di development' },
         HttpStatus.FORBIDDEN,

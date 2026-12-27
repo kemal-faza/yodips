@@ -1060,7 +1060,7 @@ describe('pair code login', () => {
     expect(w.find('[data-test="login-primary"]').exists()).toBe(false);
   });
 
-  it('prefills a deep link and waits for consent before submitting', async () => {
+  it('prefills a deep link but requires an explicit confirmation click', async () => {
     localStorage.removeItem('yodips_terms_accepted');
     const store = makeStore();
     const w = mount(LoginView, {
@@ -1073,16 +1073,21 @@ describe('pair code login', () => {
 
     await w.find('input[type="checkbox"]').setValue(true);
     await flushPromises();
+    expect(store.loginWithPairCode).not.toHaveBeenCalled();
+
+    await w.find('[data-test="pair-submit"]').trigger('click');
+    await flushPromises();
     expect(store.loginWithPairCode).toHaveBeenCalledWith('ABCD1234');
   });
 
-  it('submits a deep link only once', async () => {
+  it('does not auto-submit a deep-link code even when consent is already stored', async () => {
     const store = makeStore();
-    mount(LoginView, {
+    const w = mount(LoginView, {
       global: { mocks: { $route: { query: { pair: 'ABCD1234' }, hash: '' } } },
     });
     await flushPromises();
-    expect(store.loginWithPairCode).toHaveBeenCalledTimes(1);
+    expect(store.loginWithPairCode).not.toHaveBeenCalled();
+    await w.find('[data-test="pair-submit"]').trigger('click');
     await flushPromises();
     expect(store.loginWithPairCode).toHaveBeenCalledTimes(1);
   });
@@ -1112,7 +1117,7 @@ describe('pair code login', () => {
   it('does not navigate when the store reports a pair failure', async () => {
     const store = makeStore({ loginWithPairCode: vi.fn().mockResolvedValue('error') });
     const router = { push: vi.fn(), replace: vi.fn() };
-    mount(LoginView, {
+    const w = mount(LoginView, {
       global: {
         mocks: {
           $route: { query: { pair: 'ABCD1234' }, hash: '' },
@@ -1120,6 +1125,8 @@ describe('pair code login', () => {
         },
       },
     });
+    await flushPromises();
+    await w.find('[data-test="pair-submit"]').trigger('click');
     await flushPromises();
     expect(store.loginWithPairCode).toHaveBeenCalled();
     expect(router.push).not.toHaveBeenCalled();

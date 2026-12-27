@@ -10,24 +10,27 @@ import {
   type TelemetryRuntime,
 } from '../observability/telemetry';
 
-const SSO_CIPHER_KEY = 'Und1pUnd1p123456';
-const SSO_CIPHER_IV = 'Und1pUnd1p123456';
+// Konstanta protokol publik dari CipherUtil.encrypt aplikasi resmi SIAP
+// (AES/CBC/PKCS5, key = IV 16 byte). BUKAN rahasia milik YoDips; nilainya harus
+// sama dengan aplikasi SIAP supaya request diterima upstream.
+const SIAP_PROTOCOL_CIPHER_KEY = 'Und1pUnd1p123456';
+const SIAP_PROTOCOL_CIPHER_IV = 'Und1pUnd1p123456';
 const CIPHER = 'aes-128-cbc';
 const CIPHER_KEY_LEN = 16;
 
 /** Replikasi CipherUtil.encrypt app resmi SIAP (AES/CBC/PKCS5 key=iv=16 byte).
  *  Output "<base64(cipher)>:<base64(iv)>". */
 export function encryptNim(nim: string): string {
-  let key = SSO_CIPHER_KEY;
+  let key = SIAP_PROTOCOL_CIPHER_KEY;
   if (key.length < CIPHER_KEY_LEN) key = key.padEnd(CIPHER_KEY_LEN, '0');
   else if (key.length > CIPHER_KEY_LEN) key = key.slice(0, CIPHER_KEY_LEN);
   const cipher = createCipheriv(
     CIPHER,
     Buffer.from(key, 'latin1'),
-    Buffer.from(SSO_CIPHER_IV, 'latin1'),
+    Buffer.from(SIAP_PROTOCOL_CIPHER_IV, 'latin1'),
   );
   const ct = Buffer.concat([cipher.update(Buffer.from(nim, 'utf8')), cipher.final()]);
-  return `${ct.toString('base64')}:${Buffer.from(SSO_CIPHER_IV, 'latin1').toString('base64')}`;
+  return `${ct.toString('base64')}:${Buffer.from(SIAP_PROTOCOL_CIPHER_IV, 'latin1').toString('base64')}`;
 }
 
 export interface SiapApiToken {
