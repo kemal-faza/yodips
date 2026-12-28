@@ -6,7 +6,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 
 /**
- * Universal non-dismissible re-login dialog for an explicit SESSION_DEAD.
+ * Universal non-dismissible re-login dialog for a terminal session
+ * (SESSION_DEAD, or INVALID_TOKEN from the refresh probe).
  * Only the "Login Ulang" action is available; the session is terminal.
  */
 @Composable

@@ -92,18 +92,40 @@ class SessionRefresherTest {
         assertEquals(0, dialogs)
     }
 
+    // A codeless refresh 401 (e.g. a proxy stripped the envelope) proves
+    // nothing about the credential: stay local instead of opening the
+    // non-dismissible dialog on an infra artifact.
     @Test
-    fun `refresh 401 without SESSION_DEAD is rejected without global logout`() = runTest {
+    fun `refresh 401 without a terminal code is rejected without global logout`() = runTest {
         var dialogs = 0
         val refresher = SessionRefresher(
             scope = backgroundScope,
             refreshToken = {
-                throw ApiHttpException(401, "invalid token", "INVALID_TOKEN")
+                throw ApiHttpException(401, "invalid token")
             },
             tokenStore = null,
             onSessionExpired = { dialogs++ },
         )
         assertEquals(SessionRefresher.RefreshResult.REJECTED, refresher.tryRefresh())
+        assertEquals(0, dialogs)
+    }
+
+    // Regression: a corrupt/legacy stored token makes the backend answer
+    // INVALID_TOKEN. That credential can never refresh — REJECTED looped the
+    // screen retry (and the 60s loop) forever. It must surface exactly like
+    // SESSION_DEAD so the existing re-login dialog is the recovery path.
+    @Test
+    fun `refresh INVALID_TOKEN maps to DEAD_SESSION and fires no dialog by itself`() = runTest {
+        var dialogs = 0
+        val refresher = SessionRefresher(
+            scope = backgroundScope,
+            refreshToken = {
+                throw ApiHttpException(401, "Token tidak valid", BackendCodes.INVALID_TOKEN)
+            },
+            tokenStore = null,
+            onSessionExpired = { dialogs++ },
+        )
+        assertEquals(SessionRefresher.RefreshResult.DEAD_SESSION, refresher.tryRefresh())
         assertEquals(0, dialogs)
     }
 
@@ -217,6 +239,23 @@ class SessionRefresherTest {
         assertTrue(result is ApiResult.Error)
         assertEquals(ErrorType.UNAUTHORIZED, (result as ApiResult.Error).type)
         assertEquals(0, dialogs)
+    }
+
+    // Token tersimpan korup/legacy: data call 401, probe refresh menjawab
+    // INVALID_TOKEN. Sama seperti SESSION_DEAD, satu-satunya pemulihan
+    // adalah login ulang penuh lewat dialog yang sudah ada — bukan tombol
+    // retry layar yang memutar token yang sama tanpa henti.
+    @Test
+    fun `refresh INVALID_TOKEN still fires the dialog`() = runTest {
+        var dialogs = 0
+        val r = refresher(
+            backgroundScope,
+            { throw ApiHttpException(401, "Token tidak valid", BackendCodes.INVALID_TOKEN) },
+            { dialogs++ },
+        )
+        val result = r.safe(serviceStale = true) { throw http401() }
+        assertTrue(result is ApiResult.Error)
+        assertEquals(1, dialogs)
     }
 
     // Refresh yang gagal 401 (SESSION_DEAD — backend kehilangan record sesi)
