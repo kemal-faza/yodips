@@ -16,7 +16,9 @@ export function interpretHandoff(raw: HandoffRaw): HandoffDecision {
     if (raw.code === BACKEND_CODES.KULON_STALE) return { action: 'stale', service: 'kulon' };
     if (raw.code === BACKEND_CODES.SIAP_STALE) return { action: 'stale', service: 'siap' };
     if (raw.code === BACKEND_CODES.KULON_NO_COOKIE) return { action: 'needsService', service: 'kulon' };
-    return { action: 'error', message: raw.message ?? `Handoff gagal (${raw.status})`, code: raw.code };
+    // No backend message (non-envelope body, e.g. a proxy error page): fixed
+    // user copy. The HTTP status is a transport fact, never shown to users.
+    return { action: 'error', message: raw.message ?? 'Handoff gagal. Coba lagi dari halaman login.', code: raw.code };
   }
   if (raw.hasSso && raw.hasKulon && raw.hasSiap) {
     return { action: 'ok', token: raw.accessToken ?? '' };

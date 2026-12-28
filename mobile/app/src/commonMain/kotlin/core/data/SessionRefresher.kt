@@ -145,7 +145,17 @@ class SessionRefresher(
                 return RefreshResult.REJECTED
             }
             when {
-                e.status == 401 && e.code == BackendCodes.SESSION_DEAD ->
+                // Both terminal refresh codes mean the stored credential can
+                // never be refreshed: SESSION_DEAD = session record gone,
+                // INVALID_TOKEN = JWT unverifiable/legacy claims. The token
+                // stays rejected either way; the only recovery is the
+                // re-login dialog, so both surface as DEAD_SESSION. Mapping
+                // INVALID_TOKEN to REJECTED instead stranded the user on a
+                // retry button that replays the same unusable token forever
+                // (and kept the 60s refresh loop alive indefinitely).
+                e.status == 401 &&
+                    (e.code == BackendCodes.SESSION_DEAD ||
+                        e.code == BackendCodes.INVALID_TOKEN) ->
                     RefreshResult.DEAD_SESSION
                 e.status == 401 -> RefreshResult.REJECTED
                 else -> RefreshResult.NETWORK_FAILURE
@@ -168,9 +178,11 @@ class SessionRefresher(
      * the JWT may still be valid, mapped to [ErrorType.STALE_SESSION]. A backend
      * envelope carrying a [SERVICE_STALE_CODES] code is treated the same way.
      *
-     * DIALOG POLICY: only an explicit `SESSION_DEAD` backend code opens the
-     * global login dialog. Other 401s stay local, including rejected refresh
-     * tokens and protected routes that return an unclassified 401.
+     * DIALOG POLICY: an explicit terminal code opens the global login dialog
+     * — `SESSION_DEAD` on any call, and `INVALID_TOKEN` when it comes from
+     * the refresh probe (see [performRefresh]). Other 401s stay local,
+     * including codeless/unclassified refresh rejections and protected
+     * routes that return an unclassified 401.
      */
     suspend fun <T> safe(
         retryable: Boolean = true,

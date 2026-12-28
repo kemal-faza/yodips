@@ -77,6 +77,22 @@ describe('DashboardView (academic dashboard)', () => {
     expect(w.text()).not.toContain('Layanan');
   });
 
+  it('offers a working login path when the SIAP profile never arrives', async () => {
+    // Profile slice resolves null (no error): the old copy said "login ulang
+    // via SSO" with no button, but production web has no SSO button — the
+    // only way back in is the extension login on /login. The session alert
+    // owns that path (logout, then /login) for Kulon, SIAP, and YoDips alike.
+    setPayload({ ...payload, profile: null });
+    const router = buildRouter(createMemoryHistory());
+    const w = mount(DashboardView, { global: { plugins: [router], stubs } });
+    await flushPromises();
+    expect(w.text()).toContain('Sesi SIAP berakhir');
+    expect(w.text()).toContain('memuat data akademik');
+    expect(w.text()).not.toContain('login ulang via SSO');
+    const loginButton = w.findAll('button').find((b) => b.text().includes('Login ulang'));
+    expect(loginButton).toBeDefined();
+  });
+
   it('keeps core dashboard content visible while charts are loading', async () => {
     const router = buildRouter(createMemoryHistory());
     const w = mount(DashboardView, {

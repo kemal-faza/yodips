@@ -108,7 +108,10 @@ describe("LoginView", () => {
     const w = mount(LoginView);
     await flushPromises();
     expect(w.text()).toContain("Extension tidak terdeteksi.");
-    expect(w.text()).toContain("VITE_EXTENSION_ID");
+    expect(w.text()).toContain("chrome://extensions");
+    // End users must never be sent to a .env file; that instruction is for
+    // the developer running the web app locally, not the student logging in.
+    expect(w.text()).not.toContain("VITE_EXTENSION_ID");
   });
 
   it("calls store.login on button click", async () => {

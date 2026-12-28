@@ -734,12 +734,15 @@ chrome.runtime.onMessageExternal.addListener(
         }
         return void sendResponse({
           status: "error",
-          message: "Unknown action",
+          message: "Perintah extension tidak dikenal. Muat ulang halaman login.",
         });
       } catch (err) {
+        // Fixed user copy: raw Error/chrome.runtime text is internal detail
+        // that reaches the web login page verbatim if forwarded.
+        console.error("[Undip SSO] external action failed", err);
         sendResponse({
           status: "error",
-          message: (err as Error)?.message ?? "Error internal",
+          message: "Terjadi kesalahan pada extension. Muat ulang extension lalu coba lagi.",
         });
       }
     })();

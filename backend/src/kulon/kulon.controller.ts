@@ -10,21 +10,14 @@ import {
 } from '@nestjs/common';
 import { KulonService } from './kulon.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { SessionRef, isSessionRef } from '../session/session-store';
-import { sessionDead } from '../session/live-session';
+import { sessionRefFromUser } from '../session/live-session';
 
 interface AuthedRequest {
-  user?: { sub?: string; clientId?: string; sessionGeneration?: unknown; [k: string]: unknown };
-}
-
-function requireSessionRef(req: AuthedRequest): SessionRef {
-  if (!isSessionRef(req.user)) {
-    throw sessionDead();
-  }
-  return {
-    sub: req.user.sub,
-    clientId: req.user.clientId,
-    sessionGeneration: req.user.sessionGeneration,
+  user?: {
+    sub?: string;
+    clientId?: string;
+    sessionGeneration?: unknown;
+    [k: string]: unknown;
   };
 }
 
@@ -35,7 +28,7 @@ export class KulonController {
 
   @Get('courses')
   async getCourses(@Req() req: AuthedRequest, @Query('view') view?: string) {
-    const ref = requireSessionRef(req);
+    const ref = sessionRefFromUser(req.user);
     return view === 'list'
       ? this.kulonService.getCourseList(ref)
       : this.kulonService.getCourses(ref);
@@ -43,17 +36,17 @@ export class KulonController {
 
   @Get('courses/summary')
   async getCourseSummary(@Req() req: AuthedRequest) {
-    return this.kulonService.getCourseSummary(requireSessionRef(req));
+    return this.kulonService.getCourseSummary(sessionRefFromUser(req.user));
   }
 
   @Get('assignments/all')
   async getAllAssignments(@Req() req: AuthedRequest) {
-    return this.kulonService.getAllAssignments(requireSessionRef(req));
+    return this.kulonService.getAllAssignments(sessionRefFromUser(req.user));
   }
 
   @Get('assignments')
   async getAssignments(@Req() req: AuthedRequest) {
-    return this.kulonService.getAssignments(requireSessionRef(req));
+    return this.kulonService.getAssignments(sessionRefFromUser(req.user));
   }
 
   @Get('assignments/:id/detail')
@@ -77,7 +70,7 @@ export class KulonController {
     }
     try {
       return await this.kulonService.getAssignmentDetail(
-        requireSessionRef(req),
+        sessionRefFromUser(req.user),
         assignmentId,
         courseModuleId,
       );
@@ -102,7 +95,10 @@ export class KulonController {
       );
     }
     try {
-      return await this.kulonService.getCourseContent(requireSessionRef(req), courseId);
+      return await this.kulonService.getCourseContent(
+        sessionRefFromUser(req.user),
+        courseId,
+      );
     } catch (e) {
       if ((e as Error).message === 'COURSE_NOT_FOUND') {
         throw new HttpException(

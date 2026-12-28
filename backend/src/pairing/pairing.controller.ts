@@ -1,13 +1,25 @@
-import { Body, Controller, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { isSessionRef } from '../session/session-store';
-import { sessionDead } from '../session/live-session';
+import { sessionRefFromUser } from '../session/live-session';
 import { ConsumeDto } from './dto/pair.dto';
 import { PairingService } from './pairing.service';
 
 interface AuthedRequest {
-  user?: { sub?: string; clientId?: string; sessionGeneration?: unknown; [k: string]: unknown };
+  user?: {
+    sub?: string;
+    clientId?: string;
+    sessionGeneration?: unknown;
+    [k: string]: unknown;
+  };
 }
 
 @Controller('api/auth')
@@ -19,14 +31,7 @@ export class PairingController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('pair/request')
   async request(@Req() req: { user?: AuthedRequest['user'] }) {
-    if (!isSessionRef(req.user)) {
-      throw sessionDead();
-    }
-    return this.pairing.requestPairing({
-      sub: req.user.sub,
-      clientId: req.user.clientId,
-      sessionGeneration: req.user.sessionGeneration,
-    });
+    return this.pairing.requestPairing(sessionRefFromUser(req.user));
   }
 
   // Konsumsi kode ADALAH mekanisme login (menerbitkan JWT) → publik, throttle ketat.

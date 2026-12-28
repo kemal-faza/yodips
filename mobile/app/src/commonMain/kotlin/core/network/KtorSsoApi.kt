@@ -19,7 +19,6 @@ import io.ktor.client.request.request
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
@@ -47,10 +46,7 @@ class KtorSsoApi(
             // callers can classify by contract code (SERVICE_STALE_CODES)
             // instead of only by the call-site route flag. Non-JSON error
             // bodies (proxy HTML, gateway) simply yield a null code.
-            val code = runCatching {
-                json.decodeFromString<ErrorEnvelope>(text).code.ifBlank { null }
-            }.getOrNull()
-            throw ApiHttpException(resp.status.value, text.take(200), code)
+            throw ApiHttpException(resp.status.value, text.take(200), errorCode(text))
         }
         return text
     }
@@ -226,9 +222,3 @@ class KtorSsoApi(
         }
 }
 
-/** Backend error envelope subset used only to lift the `code` off a failure. */
-@Serializable
-private data class ErrorEnvelope(
-    val message: String = "",
-    val code: String = "",
-)

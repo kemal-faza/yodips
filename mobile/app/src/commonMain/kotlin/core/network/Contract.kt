@@ -8,8 +8,9 @@ package ac.undip.sso.core.network
  * `core/contract.ts`.
  *
  * Only the codes the client actually READS are declared here (no dead mirror):
- * [SERVICE_STALE_CODES] classifies upstream-stale 401s, and the login pairing
- * screen maps [INVALID_CODE]/[EXPIRED_CODE]/[SESSION_DEAD] to user messages.
+ * [SERVICE_STALE_CODES] classifies upstream-stale 401s, the login pairing
+ * screen maps [INVALID_CODE]/[EXPIRED_CODE]/[SESSION_DEAD] to user messages,
+ * and the refresh path reads [INVALID_TOKEN] alongside [SESSION_DEAD].
  */
 object BackendCodes {
     /** Upstream Kulon (Moodle) session expired server-side. */
@@ -26,6 +27,13 @@ object BackendCodes {
 
     /** Server-side session record is gone — silent refresh impossible. */
     const val SESSION_DEAD = "SESSION_DEAD"
+
+    /**
+     * Stored JWT failed verification or lacks the required claims (corrupt or
+     * legacy token). The token stays rejected; only a fresh login mints a
+     * usable one, so the refresh path treats it like [SESSION_DEAD].
+     */
+    const val INVALID_TOKEN = "INVALID_TOKEN"
 }
 
 /** Service-stale codes: upstream died while the JWT may still be valid. */

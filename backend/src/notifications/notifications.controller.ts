@@ -23,6 +23,18 @@ interface AuthedRequest {
   user?: { sub?: string; sessionGeneration?: unknown };
 }
 
+/** Device tokens are keyed by JWT subject only (no session generation). */
+function requireSubject(req: AuthedRequest): string {
+  const sub = req.user?.sub;
+  if (!sub) {
+    throw new HttpException(
+      { message: 'Token tidak valid' },
+      HttpStatus.UNAUTHORIZED,
+    );
+  }
+  return sub;
+}
+
 @UseGuards(JwtAuthGuard)
 @Controller('api/notifications')
 export class NotificationsController {
@@ -36,13 +48,7 @@ export class NotificationsController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('device')
   async register(@Req() req: AuthedRequest, @Body() dto: RegisterDeviceDto) {
-    const sub = req.user?.sub;
-    if (!sub) {
-      throw new HttpException(
-        { message: 'Token tidak valid' },
-        HttpStatus.UNAUTHORIZED,
-      );
-    }
+    const sub = requireSubject(req);
     await this.store.addDeviceToken(sub, dto.token);
     return { ok: true };
   }
@@ -50,13 +56,7 @@ export class NotificationsController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Delete('device')
   async unregister(@Req() req: AuthedRequest, @Body() dto: RegisterDeviceDto) {
-    const sub = req.user?.sub;
-    if (!sub) {
-      throw new HttpException(
-        { message: 'Token tidak valid' },
-        HttpStatus.UNAUTHORIZED,
-      );
-    }
+    const sub = requireSubject(req);
     await this.store.removeDeviceToken(sub, dto.token);
     return { ok: true };
   }
@@ -64,15 +64,10 @@ export class NotificationsController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('web-device')
   async registerWeb(@Req() req: AuthedRequest, @Body() dto: WebDeviceDto) {
-    const sub = req.user?.sub;
-    if (!sub) {
-      throw new HttpException(
-        { message: 'Token tidak valid' },
-        HttpStatus.UNAUTHORIZED,
-      );
-    }
+    const sub = requireSubject(req);
     const cap =
-      this.config.get<number>('WEB_PUSH_MAX_SUBSCRIPTIONS') ?? MAX_WEB_SUBSCRIPTIONS;
+      this.config.get<number>('WEB_PUSH_MAX_SUBSCRIPTIONS') ??
+      MAX_WEB_SUBSCRIPTIONS;
     const status = await this.store.addWebSubscription(
       sub,
       {
@@ -99,13 +94,7 @@ export class NotificationsController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Delete('web-device')
   async removeWeb(@Req() req: AuthedRequest, @Body() dto: WebDeviceDto) {
-    const sub = req.user?.sub;
-    if (!sub) {
-      throw new HttpException(
-        { message: 'Token tidak valid' },
-        HttpStatus.UNAUTHORIZED,
-      );
-    }
+    const sub = requireSubject(req);
     await this.store.removeWebSubscription(sub, {
       endpoint: dto.endpoint,
       p256dh: dto.p256dh,

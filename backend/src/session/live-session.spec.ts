@@ -1,7 +1,11 @@
 import 'reflect-metadata';
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { ERROR_CODES } from '../common/error-codes';
-import { readLiveSession, sessionDead } from './live-session';
+import {
+  readLiveSession,
+  sessionDead,
+  sessionRefFromUser,
+} from './live-session';
 import type { CapturedSession } from './session-contract';
 import type { SessionStore } from './session-store';
 
@@ -49,7 +53,11 @@ describe('readLiveSession (one guarded read seam)', () => {
     const getIfGeneration = jest.fn().mockResolvedValue(live);
     const store = fakeStore(getIfGeneration);
     await expect(
-      readLiveSession(store, { sub: 'U1', clientId: 'client-a', sessionGeneration: GEN_A }),
+      readLiveSession(store, {
+        sub: 'U1',
+        clientId: 'client-a',
+        sessionGeneration: GEN_A,
+      }),
     ).resolves.toBe(live);
     expect(getIfGeneration).toHaveBeenCalledWith({
       sub: 'U1',
@@ -98,12 +106,59 @@ describe('sessionDead (one SESSION_DEAD factory)', () => {
   it('allows a boundary to override the message/status while keeping the code', () => {
     const err = sessionDead({
       status: HttpStatus.CONFLICT,
-      message: 'Sesi di perangkat lama sudah berakhir. Login ulang di sana, lalu minta kode baru',
+      message:
+        'Sesi di perangkat lama sudah berakhir. Login ulang di sana, lalu minta kode baru',
     });
     expect(err.getStatus()).toBe(HttpStatus.CONFLICT);
     expect(err.getResponse()).toEqual({
-      message: 'Sesi di perangkat lama sudah berakhir. Login ulang di sana, lalu minta kode baru',
+      message:
+        'Sesi di perangkat lama sudah berakhir. Login ulang di sana, lalu minta kode baru',
       code: ERROR_CODES.SESSION_DEAD,
     });
+  });
+});
+
+describe('sessionRefFromUser (one request-to-ref extraction)', () => {
+  it('copies exactly sub/clientId/sessionGeneration from guard claims', () => {
+    expect(
+      sessionRefFromUser({
+        sub: 'U1',
+        clientId: 'client-a',
+        sessionGeneration: GEN_A,
+        exp: 999,
+        iat: 1,
+      }),
+    ).toEqual({
+      sub: 'U1',
+      clientId: 'client-a',
+      sessionGeneration: GEN_A,
+    });
+  });
+
+  it('throws the canonical SESSION_DEAD 401 for malformed or missing claims', () => {
+    for (const bad of [
+      null,
+      undefined,
+      {},
+      { sub: '', clientId: 'client-a', sessionGeneration: GEN_A },
+      { sub: 'U1', clientId: 'bad id', sessionGeneration: GEN_A },
+      { sub: 'U1', clientId: 'client-a', sessionGeneration: 'not-hex' },
+      { sub: 'U1', sessionGeneration: GEN_A },
+    ]) {
+      let thrown: unknown;
+      try {
+        sessionRefFromUser(bad);
+      } catch (e) {
+        thrown = e;
+      }
+      expect(thrown).toBeInstanceOf(HttpException);
+      expect((thrown as HttpException).getStatus()).toBe(
+        HttpStatus.UNAUTHORIZED,
+      );
+      expect((thrown as HttpException).getResponse()).toEqual({
+        message: 'Sesi berakhir. Silakan login ulang',
+        code: ERROR_CODES.SESSION_DEAD,
+      });
+    }
   });
 });
