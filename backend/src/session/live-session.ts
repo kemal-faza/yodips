@@ -1,6 +1,10 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { ERROR_CODES } from '../common/error-codes';
-import { isSessionRef, type CapturedSession } from './session-contract';
+import {
+  isSessionRef,
+  type CapturedSession,
+  type SessionRef,
+} from './session-contract';
 import type { SessionStore } from './session-store';
 
 /** The canonical SESSION_DEAD message (Indonesian; unchanged user-facing copy). */
@@ -46,4 +50,22 @@ export async function readLiveSession(
 ): Promise<CapturedSession | null> {
   if (!isSessionRef(ref)) return null;
   return store.getIfGeneration(ref);
+}
+
+/**
+ * The ONE request-to-SessionRef extraction for JwtAuthGuard-guarded
+ * controllers: validate the claims the guard attached as `req.user` and copy
+ * exactly the three ref fields, or throw the canonical `sessionDead()`.
+ * Controllers must not rebuild this: a fourth field on SessionRef would then
+ * need editing in every controller instead of here.
+ */
+export function sessionRefFromUser(user: unknown): SessionRef {
+  if (!isSessionRef(user)) {
+    throw sessionDead();
+  }
+  return {
+    sub: user.sub,
+    clientId: user.clientId,
+    sessionGeneration: user.sessionGeneration,
+  };
 }

@@ -9,8 +9,7 @@ import {
 } from '@nestjs/common';
 import { DashboardService } from './dashboard.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { isSessionRef } from '../session/session-store';
-import { sessionDead } from '../session/live-session';
+import { sessionRefFromUser } from '../session/live-session';
 import {
   createNoopTelemetryRuntime,
   elapsedMs,
@@ -24,7 +23,12 @@ import {
 } from '../observability/telemetry-contract';
 
 interface AuthedRequest {
-  user?: { sub?: string; clientId?: string; sessionGeneration?: unknown; [k: string]: unknown };
+  user?: {
+    sub?: string;
+    clientId?: string;
+    sessionGeneration?: unknown;
+    [k: string]: unknown;
+  };
   headers?: Record<string, string | string[] | undefined>;
 }
 
@@ -75,14 +79,9 @@ export class DashboardController {
     const started = this.runtime.monotonicNowNs();
     const cacheState = measurementCacheState(req);
     try {
-      if (!isSessionRef(req.user)) {
-        throw sessionDead();
-      }
-      const payload = await this.dashboardService.getDashboard({
-        sub: req.user.sub,
-        clientId: req.user.clientId,
-        sessionGeneration: req.user.sessionGeneration,
-      });
+      const payload = await this.dashboardService.getDashboard(
+        sessionRefFromUser(req.user),
+      );
       recordTelemetry(this.runtime, {
         event: 'dashboard.request',
         route: 'GET /api/dashboard',

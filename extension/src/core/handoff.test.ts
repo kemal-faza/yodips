@@ -39,6 +39,14 @@ describe('interpretHandoff', () => {
   it('error otherwise', () => {
     expect(interpretHandoff({ ok: false, status: 500, message: 'boom' })).toEqual({ action: 'error', message: 'boom' });
   });
+  it('error without a backend message uses fixed copy, never the HTTP status', () => {
+    const d = interpretHandoff({ ok: false, status: 502 });
+    expect(d.action).toBe('error');
+    if (d.action === 'error') {
+      expect(d.message).toBe('Handoff gagal. Coba lagi dari halaman login.');
+      expect(d.message).not.toContain('502');
+    }
+  });
 });
 
 describe('summarizeHandoff', () => {

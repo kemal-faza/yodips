@@ -241,7 +241,7 @@ export const useAuthStore = defineStore('auth', {
       if (!ownsAttempt(attempt, extensionLoginAttempt)) return 'error';
       if (resp === 'not-installed') {
         if (!ownsAttempt(attempt, extensionLoginAttempt)) return 'error';
-        this.extensionError = 'Extension tidak terdeteksi. Pastikan ID extension dan origin web benar.';
+        this.extensionError = 'Extension tidak terdeteksi atau tidak merespons.';
         return 'not-installed';
       }
       if (!isExtOutboundStatus(resp)) {

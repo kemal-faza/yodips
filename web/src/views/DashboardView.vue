@@ -65,13 +65,10 @@ function go(view: 'kulon') {
       />
     </div>
 
-    <div
+    <KulonLoginAlert
       v-if="!d.profileLoading.value && !d.siapError.value && d.siap.value.profile == null"
-      class="rounded-xl bg-card p-6 text-center text-muted-foreground surface-raised"
-      data-test="siap-empty"
-    >
-      Belum ada session SIAP — silakan login ulang via SSO.
-    </div>
+      session="SIAP"
+    />
 
     <Alert v-if="d.siapError.value" variant="destructive" class="bg-danger/10 p-4">
       <AlertTitle>Data akademik (SIAP)</AlertTitle>

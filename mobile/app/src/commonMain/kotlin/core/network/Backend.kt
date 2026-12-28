@@ -62,7 +62,11 @@ object Backend {
         }
         val text = resp.bodyAsText()
         if (!resp.status.isSuccess()) {
-            throw ApiHttpException(resp.status.value, text.take(200))
+            // Carry the envelope code: SessionRefresher distinguishes a dead
+            // session (SESSION_DEAD → global re-login) from other 401s by it.
+            // Dropping it here misclassifies every expired session as a
+            // generic rejection with no path to login.
+            throw ApiHttpException(resp.status.value, text.take(200), errorCode(text))
         }
         return apiJson.decodeFromString<RefreshResponse>(text).accessToken
     }
@@ -103,14 +107,18 @@ object Backend {
 }
 
 /**
- * Best-effort `{ code }` lift from an error body. Anything unparsable (proxy
- * HTML, empty body, gateway page) yields null and the caller maps by status.
+ * The ONE best-effort `{ code }` lift from a backend error body, shared by
+ * [Backend.handoff], [Backend.refresh] and KtorSsoApi's error path. Anything
+ * unparsable (proxy HTML, empty body, gateway page) yields null and the
+ * caller maps by status.
  */
-private fun errorCode(text: String): String? =
+internal fun errorCode(text: String): String? =
     runCatching {
         Backend.apiJson
             .parseToJsonElement(text)
             .jsonObject["code"]
             ?.jsonPrimitive
+            ?.takeIf { it.isString }
             ?.contentOrNull
+            ?.ifBlank { null }
     }.getOrNull()

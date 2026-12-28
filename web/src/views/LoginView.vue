@@ -541,7 +541,7 @@ async function handleExtensionDone() {
         <Alert v-if="!extInstalled && store.extensionError" class="mt-4 border-warn/40 bg-warn/10 p-3">
           <AlertDescription class="text-foreground">
             {{ store.extensionError }} Muat ulang extension di <code>chrome://extensions</code>,
-            lalu pastikan <code>VITE_EXTENSION_ID</code> di <code>web/.env</code> sama dengan ID extension.
+            lalu muat ulang halaman ini.
           </AlertDescription>
         </Alert>
         <Alert v-if="extMsg" variant="destructive" class="mt-4 bg-danger/10 p-3">
