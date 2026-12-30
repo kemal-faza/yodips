@@ -94,6 +94,23 @@ describe('NotificationsPoller.runCycle', () => {
   });
   afterEach(() => mathRandom.mockRestore());
 
+  it.each([
+    [2, 60_000],
+    [20, 60_000],
+    [100, 12_000],
+  ])('jeda untuk %i pelanggan paling lama %i ms', async (count, maxMs) => {
+    const f = makeFakes();
+    for (let i = 0; i < count; i += 1) await f.store.addDeviceToken(`u${i}`, `tok${i}`);
+    mathRandom.mockReturnValue(1);
+    const sleep = jest
+      .spyOn(f.poller as unknown as { sleep: (ms: number) => Promise<void> }, 'sleep')
+      .mockResolvedValue();
+
+    await f.poller.runCycle(NOW);
+
+    expect(sleep.mock.calls.map(([ms]) => ms)).toEqual(Array(count).fill(maxMs));
+  });
+
   it('baseline pertama: tanpa push, snapshot tersimpan', async () => {
     const f = makeFakes();
     f.kulon.getAllAssignments = async () => [A(1, { duedate: DUE_FAR_SEC })];
